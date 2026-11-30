@@ -71,6 +71,55 @@ $script:labelCopied = '已复制'
 $script:labelCancel = '取消'
 $script:labelInsert = '插入对话'
 
+# --- Annotation ----------------------------------------------------------
+# Drawing happens over the frozen frame before it becomes an attachment: one
+# transparent, screen-sized layer holds every stroke in screen coordinates, so
+# the region can still be dragged and resized underneath the marks. 'move' is
+# the default tool - a fresh region stays draggable by its body, exactly as
+# before; picking a drawing tool takes the body drag over until it is cleared.
+$script:tool = 'move'
+$script:penColors = @(
+  [System.Drawing.Color]::FromArgb(255, 224, 59, 59),
+  [System.Drawing.Color]::FromArgb(255, 245, 197, 66),
+  [System.Drawing.Color]::FromArgb(255, 59, 125, 216),
+  [System.Drawing.Color]::FromArgb(255, 31, 35, 41),
+  [System.Drawing.Color]::FromArgb(255, 255, 255, 255)
+)
+$script:penColorIndex = 0
+# Each stroke: @{ Kind; Color; Width; Points; Rect }. A mosaic keeps its rect
+# and re-samples the frozen frame on every replay instead of storing pixels.
+$script:strokes = New-Object System.Collections.ArrayList
+$script:inkBmp = $null
+$script:inkG = $null
+$script:drawing = $false
+$script:drawStart = New-Object System.Drawing.Point(0, 0)
+$script:drawEnd = New-Object System.Drawing.Point(0, 0)
+$script:drawPoints = New-Object System.Collections.ArrayList
+
+function Get-PenColor {
+  return $script:penColors[$script:penColorIndex]
+}
+
+function Get-PenWidth {
+  return [single][Math]::Max(2, (S 3))
+}
+
+# Rebuild the transparent layer: every stroke replays in screen coordinates,
+# which is what undo needs after a stroke has already been painted into it.
+function Reset-Annotation {
+  $script:strokes = New-Object System.Collections.ArrayList
+  $script:drawing = $false
+  $script:drawStart = New-Object System.Drawing.Point(0, 0)
+  $script:drawEnd = New-Object System.Drawing.Point(0, 0)
+  $script:drawPoints = New-Object System.Collections.ArrayList
+  if ($null -ne $script:inkG) { try { $script:inkG.Dispose() } catch { } }
+  if ($null -ne $script:inkBmp) { try { $script:inkBmp.Dispose() } catch { } }
+  $script:inkBmp = New-Object System.Drawing.Bitmap($script:vs.Width, $script:vs.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $script:inkG = [System.Drawing.Graphics]::FromImage($script:inkBmp)
+  $script:inkG.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $script:inkG.Clear([System.Drawing.Color]::Transparent)
+}
+
 # Painting resources live for the whole process: a resident helper pays their
 # construction once instead of per click. Fonts are declared in pixels rather
 # than points so the chrome keeps its measured size at any display scaling.
@@ -92,6 +141,8 @@ $script:inkBrush = New-Object System.Drawing.SolidBrush($script:inkColor)
 $script:whiteBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
 $script:shadowBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(30, 0, 0, 0))
 $script:hoverBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 242, 243, 245))
+# Selected tool: a pale tint of the brand blue, flat like the other items.
+$script:toolActiveBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 235, 242, 252))
 # The unselected desktop is knocked back by half, the way the Doubao tool does.
 $script:dimBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(128, 0, 0, 0))
 $script:chipBorderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 229, 230, 235), 1)
@@ -288,7 +339,7 @@ function Get-HandleAt {
 }
 
 # Toolbar geometry, laid out like the Doubao bar: a white rounded strip under
-# the selection, left aligned with it - [复制] [取消] | [插入对话].
+# the selection - [pen][rect][arrow][mosaic][undo][color] | [复制][取消] | [插入对话].
 function Get-ToolbarLayout {
   param($r)
   $barH = S 42
@@ -297,6 +348,9 @@ function Get-ToolbarLayout {
   $iconSize = S 14
   $iconGap = S 6
   $divPad = S 10
+  $btn = S 30
+  $btnGap = S 4
+  $toolNames = @('pen', 'rect', 'arrow', 'mosaic', 'undo', 'color')
 
   $mg = $script:measureG
   $twCopy = [int][Math]::Ceiling($mg.MeasureString($script:labelCopy, $script:labelFont).Width)
@@ -307,8 +361,9 @@ function Get-ToolbarLayout {
   $wCancel = $padItem * 2 + $iconSize + $iconGap + $twCancel
   $wInsert = $padItem * 2 + $iconSize + $iconGap + $twInsert
   $wDiv = 1 + $divPad * 2
+  $wTools = $btn * $toolNames.Count + $btnGap * ($toolNames.Count - 1)
 
-  $barW = $padOuter * 2 + $wCopy + $wCancel + $wDiv + $wInsert
+  $barW = $padOuter * 2 + $wTools + $wDiv + $wCopy + $wCancel + $wDiv + $wInsert
   $x = $r.X
   $gap = S 11
   $margin = S 4
@@ -319,28 +374,45 @@ function Get-ToolbarLayout {
   if ($y -lt $margin) { $y = $margin }
 
   $cx = $x + $padOuter
+  $ty = $y + [int](($barH - $btn) / 2)
+  $tools = @{}
+  foreach ($name in $toolNames) {
+    $tools[$name] = New-Object System.Drawing.Rectangle($cx, $ty, $btn, $btn)
+    $cx += $btn + $btnGap
+  }
+  $cx -= $btnGap
+  $cx += $divPad
+  $divider = New-Object System.Drawing.Rectangle($cx, ($y + (S 12)), 1, ($barH - (S 24)))
+  $cx += 1 + $divPad
   $copy = New-Object System.Drawing.Rectangle($cx, $y, $wCopy, $barH)
   $cx += $wCopy
   $cancel = New-Object System.Drawing.Rectangle($cx, $y, $wCancel, $barH)
   $cx += $wCancel + $divPad
-  $divider = New-Object System.Drawing.Rectangle($cx, ($y + (S 12)), 1, ($barH - (S 24)))
+  $divider2 = New-Object System.Drawing.Rectangle($cx, ($y + (S 12)), 1, ($barH - (S 24)))
   $cx += 1 + $divPad
   $insert = New-Object System.Drawing.Rectangle($cx, $y, $wInsert, $barH)
 
   return @{
-    bar     = (New-Object System.Drawing.Rectangle($x, $y, $barW, $barH))
-    copy    = $copy
-    cancel  = $cancel
-    divider = $divider
-    insert  = $insert
+    bar      = (New-Object System.Drawing.Rectangle($x, $y, $barW, $barH))
+    tools    = $tools
+    copy     = $copy
+    cancel   = $cancel
+    divider  = $divider
+    divider2 = $divider2
+    insert   = $insert
   }
 }
+
+$script:toolNames = @('pen', 'rect', 'arrow', 'mosaic', 'undo', 'color')
 
 function Get-ButtonAt {
   param([int]$px, [int]$py)
   if ($script:phase -ne 'adjust') { return '' }
   if ($null -eq $script:measureG) { return '' }
   $layout = Get-ToolbarLayout $script:sel
+  foreach ($name in $script:toolNames) {
+    if ($layout['tools'][$name].Contains($px, $py)) { return 'tool:' + $name }
+  }
   if ($layout['copy'].Contains($px, $py)) { return 'copy' }
   if ($layout['cancel'].Contains($px, $py)) { return 'cancel' }
   if ($layout['insert'].Contains($px, $py)) { return 'insert' }
@@ -440,6 +512,243 @@ function Draw-ItemContent {
   $gg.DrawString($label, $font, $brush, (New-Object System.Drawing.PointF(($ix + $iconSize + $iconGap), $ty)))
 }
 
+# --- Stroke replay -------------------------------------------------------
+# Every stroke lives in screen coordinates; ox/oy shift it into the target
+# surface (0,0 when painting the screen-sized layer, -sel.X,-sel.Y when
+# compositing a crop).
+function Draw-MosaicBlock {
+  param($gg, $rect, [int]$ox, [int]$oy, [int]$block)
+  if ($rect.Width -lt 2 -or $rect.Height -lt 2) { return }
+  $cols = [Math]::Max(1, [int][Math]::Ceiling($rect.Width / $block))
+  $rows = [Math]::Max(1, [int][Math]::Ceiling($rect.Height / $block))
+  if ($cols -gt 400 -or $rows -gt 400) { return }
+  $small = New-Object System.Drawing.Bitmap($cols, $rows)
+  $sg = [System.Drawing.Graphics]::FromImage($small)
+  try {
+    $sg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBilinear
+    $dest = New-Object System.Drawing.Rectangle(0, 0, $cols, $rows)
+    $src = New-Object System.Drawing.Rectangle($rect.X, $rect.Y, $rect.Width, $rect.Height)
+    $sg.DrawImage($script:bmp, $dest, $src, [System.Drawing.GraphicsUnit]::Pixel)
+  } finally { $sg.Dispose() }
+  try {
+    $prev = $gg.InterpolationMode
+    $gg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+    $outRect = New-Object System.Drawing.Rectangle(($rect.X - $ox), ($rect.Y - $oy), $rect.Width, $rect.Height)
+    $gg.DrawImage($small, $outRect)
+    $gg.InterpolationMode = $prev
+  } finally { $small.Dispose() }
+}
+
+function Draw-Stroke {
+  param($gg, $stroke, [int]$ox = 0, [int]$oy = 0)
+  if ($null -eq $stroke) { return }
+  if ($stroke.Kind -eq 'mosaic') {
+    Draw-MosaicBlock $gg $stroke.Rect $ox $oy (S 8)
+    return
+  }
+  $pen = New-Object System.Drawing.Pen($stroke.Color, [single]$stroke.Width)
+  try {
+    $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+    $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+    if ($stroke.Kind -eq 'pen') {
+      $pts = $stroke.Points
+      if ($pts.Count -eq 1) {
+        $brush = New-Object System.Drawing.SolidBrush($stroke.Color)
+        try {
+          $rad = [single]($stroke.Width / 2)
+          $gg.FillEllipse($brush, [single]($pts[0].X - $ox - $rad), [single]($pts[0].Y - $oy - $rad), [single]$stroke.Width, [single]$stroke.Width)
+        } finally { $brush.Dispose() }
+        return
+      }
+      $arr = New-Object 'System.Drawing.PointF[]' $pts.Count
+      for ($i = 0; $i -lt $pts.Count; $i++) {
+        $arr[$i] = New-Object System.Drawing.PointF([single]($pts[$i].X - $ox), [single]($pts[$i].Y - $oy))
+      }
+      $gg.DrawLines($pen, $arr)
+      return
+    }
+    if ($stroke.Kind -eq 'rect') {
+      $r = $stroke.Rect
+      $gg.DrawRectangle($pen, ($r.X - $ox), ($r.Y - $oy), $r.Width, $r.Height)
+      return
+    }
+    if ($stroke.Kind -eq 'arrow') {
+      $a = $stroke.Points[0]; $b = $stroke.Points[1]
+      $x1 = [single]($a.X - $ox); $y1 = [single]($a.Y - $oy)
+      $x2 = [single]($b.X - $ox); $y2 = [single]($b.Y - $oy)
+      $gg.DrawLine($pen, $x1, $y1, $x2, $y2)
+      $dx = $x2 - $x1; $dy = $y2 - $y1
+      $len = [Math]::Sqrt(($dx * $dx) + ($dy * $dy))
+      if ($len -gt 4) {
+        $ux = $dx / $len; $uy = $dy / $len
+        $head = [Math]::Min([single](S 16), [single]($len * 0.5))
+        $ca = [Math]::Cos(0.45); $sa = [Math]::Sin(0.45)
+        $h1x = $x2 - (($ux * $ca) - ($uy * $sa)) * $head
+        $h1y = $y2 - (($uy * $ca) + ($ux * $sa)) * $head
+        $h2x = $x2 - (($ux * $ca) + ($uy * $sa)) * $head
+        $h2y = $y2 - (($uy * $ca) - ($ux * $sa)) * $head
+        $gg.DrawLine($pen, $x2, $y2, $h1x, $h1y)
+        $gg.DrawLine($pen, $x2, $y2, $h2x, $h2y)
+      }
+    }
+  } finally { $pen.Dispose() }
+}
+
+# Icon glyphs for the tool half of the bar, drawn in the same 1.4px ink stroke
+# as the copy / cancel / insert icons so the strip reads as one family.
+function Draw-ToolIcon {
+  param($gg, $rect, [string]$kind)
+  $s = [single](S 16)
+  $x = [single]($rect.X + (($rect.Width - $s) / 2))
+  $y = [single]($rect.Y + (($rect.Height - $s) / 2))
+  $pen = $script:iconPen
+
+  if ($kind -eq 'pen') {
+    # Pencil: a slim barrel outline and a pointed tip, drawn as two polygons
+    # that share the tip edge so the two halves read as one object.
+    $body = New-Object 'System.Drawing.PointF[]' 4
+    $body[0] = New-Object System.Drawing.PointF(($x + $s * 0.74), ($y + $s * 0.1))
+    $body[1] = New-Object System.Drawing.PointF(($x + $s * 0.9), ($y + $s * 0.26))
+    $body[2] = New-Object System.Drawing.PointF(($x + $s * 0.4), ($y + $s * 0.76))
+    $body[3] = New-Object System.Drawing.PointF(($x + $s * 0.24), ($y + $s * 0.6))
+    $gg.DrawPolygon($pen, $body)
+    $tip = New-Object 'System.Drawing.PointF[]' 3
+    $tip[0] = New-Object System.Drawing.PointF(($x + $s * 0.24), ($y + $s * 0.6))
+    $tip[1] = New-Object System.Drawing.PointF(($x + $s * 0.4), ($y + $s * 0.76))
+    $tip[2] = New-Object System.Drawing.PointF(($x + $s * 0.12), ($y + $s * 0.88))
+    $gg.DrawPolygon($pen, $tip)
+    return
+  }
+  if ($kind -eq 'rect') {
+    $gg.DrawRectangle($pen, [single]($x + $s * 0.14), [single]($y + $s * 0.24), [single]($s * 0.72), [single]($s * 0.52))
+    return
+  }
+  if ($kind -eq 'arrow') {
+    $x1 = [single]($x + $s * 0.14); $y1 = [single]($y + $s * 0.8)
+    $x2 = [single]($x + $s * 0.84); $y2 = [single]($y + $s * 0.2)
+    $gg.DrawLine($pen, $x1, $y1, $x2, $y2)
+    $gg.DrawLine($pen, $x2, $y2, [single]($x2 - $s * 0.3), [single]($y2 + $s * 0.12))
+    $gg.DrawLine($pen, $x2, $y2, [single]($x2 - $s * 0.06), [single]($y2 + $s * 0.3))
+    return
+  }
+  if ($kind -eq 'mosaic') {
+    $d = [single]($s * 0.26)
+    $g = [single]($s * 0.22)
+    $brush = New-Object System.Drawing.SolidBrush($script:inkColor)
+    try {
+      $gg.FillRectangle($brush, [single]($x + $g), [single]($y + $g), $d, $d)
+      $gg.FillRectangle($brush, [single]($x + $g + $d + $g), [single]($y + $g), $d, $d)
+      $gg.FillRectangle($brush, [single]($x + $g), [single]($y + $g + $d + $g), $d, $d)
+      $gg.FillRectangle($brush, [single]($x + $g + $d + $g), [single]($y + $g + $d + $g), $d, $d)
+    } finally { $brush.Dispose() }
+    return
+  }
+  if ($kind -eq 'undo') {
+    # An open arc sweeping up from the left, with a small head at its tail.
+    $arcR = [single]($s * 0.3)
+    $arcL = [single]($x + $s * 0.2)
+    $arcT = [single]($y + $s * 0.24)
+    $gg.DrawArc($pen, $arcL, $arcT, [single]($arcR * 2), [single]($arcR * 2), 180, 200)
+    $tailX = $arcL
+    $tailY = [single]($arcT + $arcR)
+    $gg.DrawLine($pen, $tailX, $tailY, [single]($tailX + $s * 0.14), [single]($tailY - $s * 0.1))
+    $gg.DrawLine($pen, $tailX, $tailY, [single]($tailX + $s * 0.16), [single]($tailY + $s * 0.04))
+    return
+  }
+  if ($kind -eq 'color') {
+    $c = Get-PenColor
+    $brush = New-Object System.Drawing.SolidBrush($c)
+    try {
+      $gg.FillEllipse($brush, [single]($x + $s * 0.1), [single]($y + $s * 0.1), [single]($s * 0.8), [single]($s * 0.8))
+    } finally { $brush.Dispose() }
+    $gg.DrawEllipse($script:handlePen, [single]($x + $s * 0.1), [single]($y + $s * 0.1), [single]($s * 0.8), [single]($s * 0.8))
+    return
+  }
+}
+
+# Live stroke while the pointer is down: same painter, drawn straight onto the
+# overlay so the layer never has to be repainted mid-drag.
+function Draw-LiveStroke {
+  param($gg)
+  if (-not $script:drawing) { return }
+  $kind = $script:tool
+  $stroke = $null
+  if ($kind -eq 'pen') {
+    if ($script:drawPoints.Count -eq 0) { return }
+    $stroke = @{ Kind = 'pen'; Color = (Get-PenColor); Width = (Get-PenWidth); Points = $script:drawPoints }
+  } elseif ($kind -eq 'arrow') {
+    $pts = New-Object System.Collections.ArrayList
+    [void]$pts.Add($script:drawStart)
+    [void]$pts.Add($script:drawEnd)
+    $stroke = @{ Kind = 'arrow'; Color = (Get-PenColor); Width = (Get-PenWidth); Points = $pts }
+  } elseif ($kind -eq 'mosaic') {
+    $r = Get-DragRect $script:drawStart $script:drawEnd
+    if ($r.Width -lt 2 -or $r.Height -lt 2) { return }
+    # Preview only: the pixels get sampled once, on release.
+    $pen = New-Object System.Drawing.Pen($script:inkColor, 1)
+    try {
+      $pen.DashStyle = [System.Drawing.Drawing2D.DashStyle]::Dash
+      $gg.DrawRectangle($pen, $r.X, $r.Y, $r.Width, $r.Height)
+    } finally { $pen.Dispose() }
+    return
+  } else {
+    $r = Get-DragRect $script:drawStart $script:drawEnd
+    if ($r.Width -lt 2 -or $r.Height -lt 2) { return }
+    $stroke = @{ Kind = 'rect'; Color = (Get-PenColor); Width = (Get-PenWidth); Rect = $r }
+  }
+  Draw-Stroke $gg $stroke 0 0
+}
+
+function Get-DragRect {
+  param($a, $b)
+  $l = [Math]::Min($a.X, $b.X)
+  $t = [Math]::Min($a.Y, $b.Y)
+  $r = [Math]::Max($a.X, $b.X)
+  $bo = [Math]::Max($a.Y, $b.Y)
+  return (New-Object System.Drawing.Rectangle($l, $t, ($r - $l), ($bo - $t)))
+}
+
+# Commit the live stroke: append it to the replay list and ink it once, so the
+# per-frame paint keeps blitting a finished layer instead of re-walking paths.
+function Finish-Stroke {
+  param([int]$x, [int]$y)
+  $color = Get-PenColor
+  $width = Get-PenWidth
+  $stroke = $null
+  if ($script:tool -eq 'pen') {
+    if ($script:drawPoints.Count -eq 0) { return }
+    $stroke = @{ Kind = 'pen'; Color = $color; Width = $width; Points = $script:drawPoints }
+    # New list, not Clear: the stroke keeps the points it was built with.
+    $script:drawPoints = New-Object System.Collections.ArrayList
+  } elseif ($script:tool -eq 'arrow') {
+    $end = New-Object System.Drawing.Point($x, $y)
+    if ([Math]::Abs($end.X - $script:drawStart.X) -lt 3 -and [Math]::Abs($end.Y - $script:drawStart.Y) -lt 3) { return }
+    $pts = New-Object System.Collections.ArrayList
+    [void]$pts.Add($script:drawStart)
+    [void]$pts.Add($end)
+    $stroke = @{ Kind = 'arrow'; Color = $color; Width = $width; Points = $pts }
+  } elseif ($script:tool -eq 'mosaic') {
+    $r = Get-DragRect $script:drawStart (New-Object System.Drawing.Point($x, $y))
+    if ($r.Width -lt 6 -or $r.Height -lt 6) { return }
+    $stroke = @{ Kind = 'mosaic'; Color = $color; Width = $width; Rect = $r }
+  } else {
+    $r = Get-DragRect $script:drawStart (New-Object System.Drawing.Point($x, $y))
+    if ($r.Width -lt 3 -or $r.Height -lt 3) { return }
+    $stroke = @{ Kind = 'rect'; Color = $color; Width = $width; Rect = $r }
+  }
+  if ($null -eq $stroke -or $null -eq $script:inkG) { return }
+  [void]$script:strokes.Add($stroke)
+  Draw-Stroke $script:inkG $stroke 0 0
+}
+
+function Rebuild-Ink {
+  if ($null -eq $script:inkG) { return }
+  $script:inkG.Clear([System.Drawing.Color]::Transparent)
+  foreach ($stroke in $script:strokes) { Draw-Stroke $script:inkG $stroke 0 0 }
+  if ($null -ne $script:form) { $script:form.Invalidate() }
+}
+
 # White rounded size chip ("640 * 480") just outside the top-left corner.
 function Draw-SizeChip {
   param($gg, $r)
@@ -482,6 +791,18 @@ function Draw-Toolbar {
   $layout = Get-ToolbarLayout $r
   Draw-Card $gg $layout['bar'] (S 10)
 
+  $tools = $layout['tools']
+  foreach ($name in $script:toolNames) {
+    $it = $tools[$name]
+    $inset = New-Object System.Drawing.Rectangle(($it.X + (S 2)), ($it.Y + (S 2)), ($it.Width - (S 4)), ($it.Height - (S 4)))
+    if ($name -eq $script:tool) {
+      Fill-RoundedRect $gg $inset (S 6) $script:toolActiveBrush
+    } elseif ($script:hoverButton -eq ('tool:' + $name)) {
+      Fill-RoundedRect $gg $inset (S 6) $script:hoverBrush
+    }
+    Draw-ToolIcon $gg $it $name
+  }
+
   foreach ($key in @('copy', 'cancel', 'insert')) {
     if ($script:hoverButton -eq $key) {
       $it = $layout[$key]
@@ -498,27 +819,51 @@ function Draw-Toolbar {
   Draw-ItemContent $gg $layout['copy'] $copyLabel 'copy' $script:iconPen $script:inkBrush $script:labelFont
   Draw-ItemContent $gg $layout['cancel'] $script:labelCancel 'x' $script:iconPen $script:inkBrush $script:labelFont
 
-  $dv = $layout['divider']
-  $gg.DrawLine($script:dividerPen, ($dv.X + 0.5), $dv.Y, ($dv.X + 0.5), ($dv.Y + $dv.Height))
+  foreach ($dvKey in @('divider', 'divider2')) {
+    $dv = $layout[$dvKey]
+    $gg.DrawLine($script:dividerPen, ($dv.X + 0.5), $dv.Y, ($dv.X + 0.5), ($dv.Y + $dv.Height))
+  }
 
   Draw-ItemContent $gg $layout['insert'] $script:labelInsert 'check' $script:iconPen $script:inkBrush $script:labelFont
+}
+
+# Crop the frozen frame and lay every stroke on top in one blit: the layer is
+# already screen-aligned, so the marks land exactly where they were painted.
+function Compose-Crop {
+  param($rect)
+  $crop = $script:bmp.Clone($rect, $script:bmp.PixelFormat)
+  if ($null -eq $script:inkBmp -or $script:strokes.Count -eq 0) { return $crop }
+  try {
+    $cg = [System.Drawing.Graphics]::FromImage($crop)
+    try {
+      $cg.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceOver
+      $dest = New-Object System.Drawing.Rectangle(0, 0, $crop.Width, $crop.Height)
+      $cg.DrawImage($script:inkBmp, $dest, $rect.X, $rect.Y, $rect.Width, $rect.Height, [System.Drawing.GraphicsUnit]::Pixel)
+    } finally { $cg.Dispose() }
+    return $crop
+  } catch {
+    return $crop
+  }
 }
 
 function Copy-SelectionToClipboard {
   $sel = $script:sel
   if ($sel.Width -lt 1 -or $sel.Height -lt 1) { return }
-  $crop = $script:bmp.Clone($sel, $script:bmp.PixelFormat)
+  $crop = $null
   try {
+    $crop = Compose-Crop $sel
     [System.Windows.Forms.Clipboard]::SetImage($crop)
+  } catch {
   } finally {
-    $crop.Dispose()
+    if ($null -ne $crop) { $crop.Dispose() }
   }
 }
 
 function Save-Crop {
   param($rect, [string]$OutDir)
-  $crop = $script:bmp.Clone($rect, $script:bmp.PixelFormat)
+  $crop = $null
   try {
+    $crop = Compose-Crop $rect
     # Milliseconds keep back-to-back captures from overwriting each other.
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $file = Join-Path $OutDir ('shot-' + $stamp + '.png')
@@ -526,7 +871,7 @@ function Save-Crop {
     try { [System.Windows.Forms.Clipboard]::SetImage($crop) } catch { }
     return $file
   } finally {
-    $crop.Dispose()
+    if ($null -ne $crop) { $crop.Dispose() }
   }
 }
 
@@ -581,6 +926,7 @@ function Invoke-OneCapture {
   }
 
   Reset-GestureState
+  Reset-Annotation
   $script:tick = 0
   $script:copiedAt = 0
   $script:timeout = $TimeoutSeconds
@@ -654,6 +1000,10 @@ function Invoke-OneCapture {
     if ($sel.Width -gt 1 -and $sel.Height -gt 1) {
       $gg.SetClip($sel)
       $gg.DrawImageUnscaled($script:bmp, 0, 0)
+      # Marks ride on their own layer, clipped to the region exactly like the
+      # region itself: whatever sticks out of it is what the crop will drop.
+      if ($null -ne $script:inkBmp) { $gg.DrawImageUnscaled($script:inkBmp, 0, 0) }
+      Draw-LiveStroke $gg
       $gg.ResetClip()
 
       # The half-pixel offset keeps a 1px dash crisp instead of blurred across
@@ -693,6 +1043,39 @@ function Invoke-OneCapture {
         $s.Invalidate()
         return
       }
+      if ($button.StartsWith('tool:')) {
+        $toolKey = $button.Substring(5)
+        if ($toolKey -eq 'undo') {
+          if ($script:strokes.Count -gt 0) {
+            $script:strokes.RemoveAt($script:strokes.Count - 1)
+            Rebuild-Ink
+          }
+          return
+        }
+        if ($toolKey -eq 'color') {
+          $script:penColorIndex = ($script:penColorIndex + 1) % $script:penColors.Count
+          $s.Invalidate()
+          return
+        }
+        # Picking the active tool again hands the body drag back to the region.
+        if ($script:tool -eq $toolKey) { $script:tool = 'move' } else { $script:tool = $toolKey }
+        $s.Invalidate()
+        return
+      }
+      # A drawing tool owns the body: press starts a stroke instead of a move.
+      if ($script:tool -ne 'move' -and $script:sel.Contains($e.X, $e.Y)) {
+        $script:drawing = $true
+        $script:drawStart = New-Object System.Drawing.Point($e.X, $e.Y)
+        $script:drawEnd = New-Object System.Drawing.Point($e.X, $e.Y)
+        $script:drawPoints = New-Object System.Collections.ArrayList
+        if ($script:tool -eq 'pen') { [void]$script:drawPoints.Add($script:drawStart) }
+        $s.Invalidate()
+        return
+      }
+      # Once marks exist the region freezes: strokes stay in screen coordinates,
+      # so moving or resizing the crop underneath them would decouple the marks
+      # from what gets saved. Undo them away to edit the region again.
+      if ($script:strokes.Count -gt 0) { return }
       $handle = Get-HandleAt $e.X $e.Y
       if ($handle -ne '') {
         $script:adjustMode = 'resize'
@@ -731,6 +1114,25 @@ function Invoke-OneCapture {
 
   $form.Add_MouseMove({
     param($s, $e)
+    if ($script:drawing) {
+      $p = New-Object System.Drawing.Point($e.X, $e.Y)
+      if ($script:tool -eq 'pen') {
+        if ($script:drawPoints.Count -eq 0) {
+          [void]$script:drawPoints.Add($p)
+        } else {
+          $last = $script:drawPoints[$script:drawPoints.Count - 1]
+          # Thinning by 2px: the paint pass replays the whole path every frame,
+          # so a redundant point costs a segment for no visible gain.
+          if ([Math]::Abs($p.X - $last.X) -ge 2 -or [Math]::Abs($p.Y - $last.Y) -ge 2) {
+            [void]$script:drawPoints.Add($p)
+          }
+        }
+      } else {
+        $script:drawEnd = $p
+      }
+      $s.Invalidate()
+      return
+    }
     if ($script:adjustMode -eq 'resize') {
       $r = $script:resizeStartRect
       $dx = $e.X - $script:resizeStart.X
@@ -794,6 +1196,9 @@ function Invoke-OneCapture {
         $s.Cursor = [System.Windows.Forms.Cursors]::SizeWE
       } elseif ($button -ne '') {
         $s.Cursor = [System.Windows.Forms.Cursors]::Hand
+      } elseif ($script:tool -ne 'move' -and $script:sel.Contains($e.X, $e.Y)) {
+        # A drawing tool owns the body, so the body stops advertising "move".
+        $s.Cursor = [System.Windows.Forms.Cursors]::Cross
       } elseif ($script:sel.Contains($e.X, $e.Y)) {
         $s.Cursor = [System.Windows.Forms.Cursors]::SizeAll
       } else {
@@ -820,6 +1225,12 @@ function Invoke-OneCapture {
   $form.Add_MouseUp({
     param($s, $e)
     if ($e.Button -ne [System.Windows.Forms.MouseButtons]::Left) { return }
+    if ($script:drawing) {
+      $script:drawing = $false
+      Finish-Stroke $e.X $e.Y
+      $s.Invalidate()
+      return
+    }
     if ($script:adjustMode -ne '') {
       $script:adjustMode = ''
       $s.Invalidate()
@@ -868,7 +1279,8 @@ function Invoke-OneCapture {
   # Double-click inside the selection is the fast confirm path.
   $form.Add_DoubleClick({
     param($s, $e)
-    if ($script:phase -eq 'adjust' -and $script:sel.Contains($e.X, $e.Y)) {
+    # With a drawing tool the second click is part of a stroke, not a confirm.
+    if ($script:phase -eq 'adjust' -and $script:tool -eq 'move' -and $script:sel.Contains($e.X, $e.Y)) {
       $script:committed = $true
       $s.Close()
     }
@@ -879,6 +1291,13 @@ function Invoke-OneCapture {
     if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Escape) {
       $script:committed = $false
       $s.Close()
+      return
+    }
+    if ($e.Control -and $e.KeyCode -eq [System.Windows.Forms.Keys]::Z) {
+      if ($script:strokes.Count -gt 0) {
+        $script:strokes.RemoveAt($script:strokes.Count - 1)
+        Rebuild-Ink
+      }
       return
     }
     if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Enter -and $script:phase -eq 'adjust') {
@@ -941,8 +1360,12 @@ function Invoke-OneCapture {
     return @{ Status = 'OK'; Path = $file }
   } finally {
     if ($null -ne $script:measureG) { try { $script:measureG.Dispose() } catch { } }
+    if ($null -ne $script:inkG) { try { $script:inkG.Dispose() } catch { } }
+    if ($null -ne $script:inkBmp) { try { $script:inkBmp.Dispose() } catch { } }
     if ($null -ne $script:bmp) { try { $script:bmp.Dispose() } catch { } }
     $script:measureG = $null
+    $script:inkG = $null
+    $script:inkBmp = $null
     $script:bmp = $null
   }
 }
