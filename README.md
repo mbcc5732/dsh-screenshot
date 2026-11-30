@@ -6,6 +6,15 @@ The capture entry has two possible homes: a camera button in the composer tool r
 
 ![selection UI](docs/preview.png)
 
+## Features
+
+- **Region capture** — drag any rectangle on the desktop, or single-click a window to take the whole window; the region stays movable and resizable before you commit.
+- **Annotation you can undo** — pen, box, arrow, mosaic, colour cycle and per-stroke undo, painted on a transparent layer above the frozen pixels.
+- **One-click into the conversation** — the result is cropped, flattened with your marks and attached to the current draft; nothing is written to disk.
+- **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
+- **Zero configuration** — no keys, no extra service, no network calls; `Ctrl+Z` undoes, `Esc` cancels.
+- **Windows only** — PowerShell + WinForms overlay, other platforms get an explicit HTTP 501.
+
 ## Usage
 
 1. Pick **Screenshot** in the `+` menu (or the camera button, depending on where you put the entry).
@@ -25,7 +34,17 @@ The `+` menu carries a **Screenshot entry** row with three options; a pick appli
 - **`+` menu only** — the button retracts, leaving one menu row (it sits in the 添加 group, right under 文件).
 - **Toolbar button only** — just the camera button left of the composer.
 
-Chrome: everything outside the selection is dimmed by half while the region keeps its brightness; a dark dashed outline, eight white round handles, a white rounded size chip outside the top-left corner, and a white rounded action bar under the selection holding three identical items (Copy / Cancel / Insert into chat). No toasts.
+Chrome: everything outside the selection is dimmed by half while the region keeps its brightness; a dark dashed outline, eight white round handles, a white rounded size chip outside the top-left corner, and a white rounded action bar under the selection: six annotation tools at its left, then the identical Copy / Cancel / Insert into chat items. No toasts.
+
+## Configuration
+
+The only setting is where the entry lives, and it is changed from the UI rather than a file:
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `dsh-screenshot:placement` (localStorage) | `both` / `menu` / `toolbar` | `both` |
+
+Pick it in the **Screenshot entry** row of the `+` menu; the value survives a restart. There is no config file and nothing to install besides the plugin itself.
 
 ## Install
 
