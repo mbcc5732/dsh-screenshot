@@ -8,8 +8,8 @@ window.__ModuleLoader__.load({
     // from sitting disabled through a dead request.
     const CAPTURE_TIMEOUT_MS = 140000
 
-    // Where the entry lives: 'menu' = only in the composer "+" menu (Doubao
-    // style), 'toolbar' = only the inline button, 'both' = both places.
+    // Where the entry lives: 'menu' = only in the composer "+" menu,
+    // 'toolbar' = only the inline button, 'both' = both places.
     const PLACEMENT_KEY = 'dsh-screenshot:placement'
     const PLACEMENTS = ['menu', 'toolbar', 'both']
     const PLACEMENT_FALLBACK = 'both'
@@ -240,7 +240,7 @@ window.__ModuleLoader__.load({
             placement: 'Screenshot entry',
             placementDesc: 'Choose where the screenshot entry lives',
             menu: '“+” menu only',
-            menuDesc: 'One row inside the composer + menu, like Doubao',
+            menuDesc: 'One row inside the composer + menu, no toolbar button',
             toolbar: 'Toolbar button only',
             toolbarDesc: 'The camera button left of the composer',
             both: 'Both places',
@@ -253,7 +253,7 @@ window.__ModuleLoader__.load({
             placement: '截图入口',
             placementDesc: '选择截图入口放在哪里',
             menu: '仅“+”菜单',
-            menuDesc: '收进输入框 + 菜单里，和豆包一样',
+            menuDesc: '收进输入框「+」菜单里，工具栏不再占按钮',
             toolbar: '仅工具栏按钮',
             toolbarDesc: '输入框左侧的相机按钮',
             both: '两处都放',

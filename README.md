@@ -1,6 +1,6 @@
 # DSH Screenshot
 
-The capture entry has two possible homes: a camera button in the composer tool row, and a **Screenshot** row in the composer `+` menu (the Doubao arrangement). Either one drags a region (the chrome mirrors Doubao's capture tool), confirms, and the PNG lands in the draft as an image attachment. Both places ship enabled; the **Screenshot entry** row in that same menu switches between menu only, button only, or both.
+The capture entry has two possible homes: a camera button in the composer tool row, and a **Screenshot** row in the composer `+` menu. Either one drags a region (the chrome is the familiar capture-tool layout: dimmed desktop, dashed outline, size chip, action bar), confirms, and the PNG lands in the draft as an image attachment. Both places ship enabled; the **Screenshot entry** row in that same menu switches between menu only, button only, or both.
 
 **Windows only.** The overlay is a Windows PowerShell + WinForms window; other platforms are refused explicitly (HTTP 501) instead of failing silently.
 
@@ -22,7 +22,7 @@ Once a stroke exists the selection is frozen: marks live in screen coordinates, 
 The `+` menu carries a **Screenshot entry** row with three options; a pick applies immediately and is remembered in browser localStorage across restarts:
 
 - **Both places** (default) — button plus menu row.
-- **`+` menu only** — the button retracts, leaving one menu row, exactly like Doubao (it sits in the 添加 group, right under 文件).
+- **`+` menu only** — the button retracts, leaving one menu row (it sits in the 添加 group, right under 文件).
 - **Toolbar button only** — just the camera button left of the composer.
 
 Chrome: everything outside the selection is dimmed by half while the region keeps its brightness; a dark dashed outline, eight white round handles, a white rounded size chip outside the top-left corner, and a white rounded action bar under the selection holding three identical items (Copy / Cancel / Insert into chat). No toasts.

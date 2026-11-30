@@ -2,7 +2,7 @@
 
 Adds a **Screenshot** button to the conversation composer's tool row. Clicking it puts the desktop into selection mode — everything outside the region is dimmed by half while the selection keeps its brightness — then drag to select a region. The selection stays editable: move it, drag its handles to resize it, then confirm. The result is saved as a PNG, copied to the clipboard, and inserted into the current draft as an image attachment, ready to send together with your message.
 
-The chrome follows the Doubao capture tool: a thin dark dashed outline, eight white round handles, a white rounded size chip just outside the top-left corner (`W * H`), and one white rounded bar under the selection holding flat identical items: six annotation tools at its left ([pen][box][arrow][mosaic][undo][color]) and Copy / Cancel / Insert into chat after them.
+The chrome follows the common capture-tool layout: a thin dark dashed outline, eight white round handles, a white rounded size chip just outside the top-left corner (`W * H`), and one white rounded bar under the selection holding flat identical items: six annotation tools at its left ([pen][box][arrow][mosaic][undo][color]) and Copy / Cancel / Insert into chat after them.
 
 ## Usage
 

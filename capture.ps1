@@ -65,7 +65,7 @@ public static class DshWin {
 # This file is saved as UTF-8 with BOM on purpose: Windows PowerShell 5.1 decodes
 # BOM-less scripts as ANSI (GBK on zh-CN) and would mangle every literal below.
 
-# Toolbar labels, matched to the Doubao capture bar.
+# Toolbar labels, the wording this capture-bar family uses.
 $script:labelCopy = '复制'
 $script:labelCopied = '已复制'
 $script:labelCancel = '取消'
@@ -143,7 +143,7 @@ $script:shadowBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color
 $script:hoverBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 242, 243, 245))
 # Selected tool: a pale tint of the brand blue, flat like the other items.
 $script:toolActiveBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 235, 242, 252))
-# The unselected desktop is knocked back by half, the way the Doubao tool does.
+# The unselected desktop is knocked back by half, the usual capture-tool treatment.
 $script:dimBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(128, 0, 0, 0))
 $script:chipBorderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 229, 230, 235), 1)
 $script:dividerPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 221, 224, 230), 1)
@@ -338,7 +338,7 @@ function Get-HandleAt {
   return ''
 }
 
-# Toolbar geometry, laid out like the Doubao bar: a white rounded strip under
+# Toolbar geometry: a white rounded strip under
 # the selection - [pen][rect][arrow][mosaic][undo][color] | [复制][取消] | [插入对话].
 function Get-ToolbarLayout {
   param($r)
@@ -493,7 +493,7 @@ function Draw-IconCopy {
   param($gg, [single]$x, [single]$y, [single]$s, $pen)
   $half = [single]($s * 0.6)
   $off = [single]($s * 0.4)
-  # Two rounded sheets, the front one offset down-left, like the Doubao icon.
+  # Two rounded sheets, the front one offset down-left.
   $back = New-Object System.Drawing.Rectangle([int]($x + $off), [int]$y, [int]$half, [int]$half)
   $front = New-Object System.Drawing.Rectangle([int]$x, [int]($y + $off), [int]$half, [int]$half)
   foreach ($r in @($back, $front)) {
