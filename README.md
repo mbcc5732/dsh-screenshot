@@ -8,10 +8,12 @@ The capture entry has two possible homes: a camera button in the composer tool r
 
 ![selection UI](docs/preview.png)
 
+![annotation flow: capture, circle, arrow, numbered badges, a text label, mosaic, insert into chat](docs/flow.gif)
+
 ## Features
 
 - **Region capture** — drag any rectangle on the desktop, or single-click a window to take the whole window; the region stays movable and resizable before you commit.
-- **Annotation you can undo** — pen, box, arrow, numbered step badges, mosaic, colour cycle and per-stroke undo, painted on a transparent layer above the frozen pixels; pen weight and mosaic coarseness each step through 细/中/粗 by right-clicking the button.
+- **Annotation you can undo** — pen, box, arrow, numbered step badges, text labels, mosaic, colour cycle and per-stroke undo, painted on a transparent layer above the frozen pixels; pen weight and mosaic coarseness each step through 细/中/粗 by right-clicking the button.
 - **One-click into the conversation** — the result is cropped, flattened with your marks and attached to the current draft; nothing is written to disk.
 - **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
 - **Zero configuration** — no keys, no extra service, no network calls; `Ctrl+Z` undoes, `Esc` cancels.
@@ -22,7 +24,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 1. Pick **Screenshot** in the `+` menu (or the camera button, depending on where you put the entry).
 2. Drag a region; a single click on a window picks that window, with a dashed hover preview.
 3. The selection stays editable: drag inside it to move, drag the eight white round handles to resize.
-4. Annotate: the left half of the bar is [pen][box][arrow][number][mosaic][undo][color]. Pick one to enable it, pick it again to hand the body back to moving. The pen draws freehand; box, arrow and mosaic take a dragged rectangle; mosaic pixelates the pixels underneath; **number** stamps 1, 2, 3 … on each click, for step-by-step screenshots; the colour chip cycles 红/黄/蓝/黑/白; `Ctrl+Z` or undo drops the last stroke. **Right-click the pen or mosaic button** to step 细/中/粗 — the hover card shows the setting you are on.
+4. Annotate: the left half of the bar is [pen][box][arrow][number][text][mosaic][undo][color]. Pick one to enable it, pick it again to hand the body back to moving. The pen draws freehand; box, arrow and mosaic take a dragged rectangle; mosaic pixelates the pixels underneath; **number** stamps 1, 2, 3 … on each click, for step-by-step screenshots; **text** drops a label you type in place (`Enter` commits, `Esc` cancels, clicking elsewhere commits too); the colour chip cycles 红/黄/蓝/黑/白; `Ctrl+Z` or undo drops the last stroke. **Right-click the pen or mosaic button** to step 细/中/粗 — the hover card shows the setting you are on.
 5. Confirm with `Enter`, a double-click inside the selection, or the **Insert into chat** pill. **Copy** only fills the clipboard (label flashes 已复制) without closing. **Cancel** / `Esc` discards.
 6. The image appears in the composer; type your question and send.
 

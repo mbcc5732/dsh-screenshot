@@ -129,6 +129,7 @@ function Get-ToolLabel {
 # Rebuild the transparent layer: every stroke replays in screen coordinates,
 # which is what undo needs after a stroke has already been painted into it.
 function Reset-Annotation {
+  if ($null -ne $script:textBox) { Commit-TextEditor $false }
   $script:strokes = New-Object System.Collections.ArrayList
   $script:numberNext = 1
   $script:drawing = $false
@@ -150,6 +151,10 @@ $script:chipFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 15, [Sys
 $script:labelFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 14, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
 # Digits inside the step badges: semi-bold so a "6" still reads at 24px diameter.
 $script:numFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 14, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+# Free text labels: slightly larger than the chip text so a comment reads at a glance.
+$script:textFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 16, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+$script:textBox = $null
+$script:textPoint = New-Object System.Drawing.Point(0, 0)
 
 # Chrome is authored in logical pixels and painted in physical ones: the desktop
 # here is physical-pixel space, so every size below runs through S() using the
@@ -192,9 +197,11 @@ function Set-UiScale {
   if ($null -ne $script:chipFont) { try { $script:chipFont.Dispose() } catch { } }
   if ($null -ne $script:labelFont) { try { $script:labelFont.Dispose() } catch { } }
   if ($null -ne $script:numFont) { try { $script:numFont.Dispose() } catch { } }
+  if ($null -ne $script:textFont) { try { $script:textFont.Dispose() } catch { } }
   $script:chipFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](15 * $factor)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
   $script:labelFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](14 * $factor)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
   $script:numFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](14 * $factor)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+  $script:textFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](16 * $factor)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
   $script:accentPen.Width = [single][Math]::Max(1, [Math]::Round(1.4 * $factor))
   $script:accentPen.DashPattern = @([single]2.5, [single]2.5)
   $script:iconPen.Width = [single](1.4 * $factor)
@@ -366,7 +373,7 @@ function Get-HandleAt {
 }
 
 # Toolbar geometry: a white rounded strip under
-# the selection - [pen][rect][arrow][number][mosaic][undo][color] | [复制][取消] | [插入对话].
+# the selection - [pen][rect][arrow][number][text][mosaic][undo][color] | [复制][取消] | [插入对话].
 function Get-ToolbarLayout {
   param($r)
   $barH = S 42
@@ -377,7 +384,7 @@ function Get-ToolbarLayout {
   $divPad = S 10
   $btn = S 30
   $btnGap = S 4
-  $toolNames = @('pen', 'rect', 'arrow', 'number', 'mosaic', 'undo', 'color')
+  $toolNames = @('pen', 'rect', 'arrow', 'number', 'text', 'mosaic', 'undo', 'color')
 
   $mg = $script:measureG
   $twCopy = [int][Math]::Ceiling($mg.MeasureString($script:labelCopy, $script:labelFont).Width)
@@ -430,8 +437,8 @@ function Get-ToolbarLayout {
   }
 }
 
-$script:toolNames = @('pen', 'rect', 'arrow', 'number', 'mosaic', 'undo', 'color')
-$script:toolLabels = @{ pen = '画笔'; rect = '方框'; arrow = '箭头'; number = '序号'; mosaic = '马赛克'; undo = '撤销'; color = '换色' }
+$script:toolNames = @('pen', 'rect', 'arrow', 'number', 'text', 'mosaic', 'undo', 'color')
+$script:toolLabels = @{ pen = '画笔'; rect = '方框'; arrow = '箭头'; number = '序号'; text = '文字'; mosaic = '马赛克'; undo = '撤销'; color = '换色' }
 
 # Hover hint above the tool: a white card with the tool's name, because the
 # glyphs at 16px cannot carry their meaning on their own.
@@ -451,6 +458,64 @@ function Draw-ToolTip {
   Draw-Card $gg $box (S 6)
   $tf = New-Object System.Drawing.RectangleF(($x + $padX), ($y + $padY), ($w - $padX * 2), ($h - $padY * 2))
   $gg.DrawString($text, $script:labelFont, $script:inkBrush, $tf, $script:centerFormat)
+}
+
+# --- Text annotation ----------------------------------------------------
+# Clicking with the text tool drops a real TextBox onto the overlay instead of a
+# modal dialog: the overlay is borderless and topmost, so a second window would
+# steal focus and hide the selection while you type.
+function Show-TextEditor {
+  param($owner, [int]$x, [int]$y)
+  if ($null -ne $script:textBox) { return }
+  $tb = New-Object System.Windows.Forms.TextBox
+  $tb.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+  $tb.Font = $script:textFont
+  $tb.Width = (S 230)
+  $tb.BackColor = [System.Drawing.Color]::White
+  $tb.ForeColor = $script:inkColor
+  $h = [int]$tb.PreferredHeight
+  $top = $y - [int]($h / 2)
+  $script:textPoint = New-Object System.Drawing.Point($x, $top)
+  $tb.Location = New-Object System.Drawing.Point($x, $top)
+  $script:textBox = $tb
+  $owner.Controls.Add($tb)
+  $tb.Focus()
+  $tb.Add_KeyDown({
+    param($sender, $ev)
+    if ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
+      Commit-TextEditor $true
+      $ev.SuppressKeyPress = $true
+    } elseif ($ev.KeyCode -eq [System.Windows.Forms.Keys]::Escape) {
+      Commit-TextEditor $false
+      $ev.SuppressKeyPress = $true
+    }
+  })
+  # Clicking elsewhere drops the box; keep whatever was typed.
+  $tb.Add_LostFocus({ param($sender, $ev) if ($null -ne $script:textBox) { Commit-TextEditor $true } })
+  $owner.Invalidate()
+}
+
+function Commit-TextEditor {
+  param([bool]$keep)
+  $tb = $script:textBox
+  if ($null -eq $tb) { return }
+  $script:textBox = $null
+  $text = ''
+  if ($keep) {
+    $raw = $tb.Text
+    if ($null -ne $raw) { $text = $raw.Trim() }
+  }
+  $pt = $script:textPoint
+  if ($null -ne $script:form) {
+    try { $script:form.Controls.Remove($tb) } catch { }
+  }
+  try { $tb.Dispose() } catch { }
+  if ($text.Length -gt 0 -and $null -ne $script:inkG) {
+    $stroke = @{ Kind = 'text'; Color = (Get-PenColor); Width = (Get-PenWidth); Text = $text; Point = $pt }
+    [void]$script:strokes.Add($stroke)
+    Draw-Stroke $script:inkG $stroke 0 0
+  }
+  if ($null -ne $script:form) { try { $script:form.Activate() } catch { }; $script:form.Invalidate() }
 }
 
 function Get-ButtonAt {
@@ -611,6 +676,34 @@ function Draw-Stroke {
     $gg.DrawString([string]$stroke.Num, $script:numFont, $tb, $box, $script:centerFormat)
     return
   }
+  if ($stroke.Kind -eq 'text') {
+    # Outlined text: the glyph outline is widened into a separate white path and
+    # filled first, then the ink on top. Four offset DrawString passes left the
+    # strokes muddy at 16px, especially on CJK glyphs.
+    if ([string]::IsNullOrWhiteSpace($stroke.Text)) { return }
+    $p = $stroke.Point
+    $x = [single]($p.X - $ox); $y = [single]($p.Y - $oy)
+    $fam = New-Object System.Drawing.FontFamily('Microsoft YaHei UI')
+    $fmt = New-Object System.Drawing.StringFormat([System.Drawing.StringFormat]::GenericTypographic)
+    $fp = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $wide = $null
+    $haloPen = $null
+    try {
+      # AddString sizes in points; the font is declared in pixels, so scale by 0.75.
+      $fp.AddString($stroke.Text, $fam, [int][System.Drawing.FontStyle]::Regular, [single]($script:textFont.Size * 0.75), (New-Object System.Drawing.PointF($x, $y)), $fmt)
+      $wide = $fp.Clone()
+      $haloPen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, [single][Math]::Max(1.5, (S 2)))
+      $wide.Widen($haloPen)
+      $gg.FillPath($script:whiteBrush, $wide)
+      $brush = New-Object System.Drawing.SolidBrush($stroke.Color)
+      try { $gg.FillPath($brush, $fp) } finally { $brush.Dispose() }
+    } finally {
+      if ($null -ne $haloPen) { $haloPen.Dispose() }
+      if ($null -ne $wide) { $wide.Dispose() }
+      $fp.Dispose(); $fam.Dispose(); $fmt.Dispose()
+    }
+    return
+  }
   $pen = New-Object System.Drawing.Pen($stroke.Color, [single]$stroke.Width)
   try {
     $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
@@ -705,6 +798,12 @@ function Draw-ToolIcon {
     $gg.DrawLine($pen, $mid, [single]($y + $s * 0.3), $mid, [single]($y + $s * 0.72))
     $gg.DrawLine($pen, [single]($mid - $s * 0.09), [single]($y + $s * 0.37), $mid, [single]($y + $s * 0.3))
     $gg.DrawLine($pen, [single]($mid - $s * 0.07), [single]($y + $s * 0.72), [single]($mid + $s * 0.07), [single]($y + $s * 0.72))
+    return
+  }
+  if ($kind -eq 'text') {
+    # A capital T: crossbar plus stem, in the same stroke weight as the others.
+    $gg.DrawLine($pen, [single]($x + $s * 0.16), [single]($y + $s * 0.22), [single]($x + $s * 0.84), [single]($y + $s * 0.22))
+    $gg.DrawLine($pen, [single]($x + $s * 0.5), [single]($y + $s * 0.22), [single]($x + $s * 0.5), [single]($y + $s * 0.8))
     return
   }
   if ($kind -eq 'mosaic') {
@@ -1149,6 +1248,8 @@ function Invoke-OneCapture {
       }
       if ($button.StartsWith('tool:')) {
         $toolKey = $button.Substring(5)
+        # Switching tools commits an open text box instead of stranding it.
+        if ($null -ne $script:textBox) { Commit-TextEditor $true }
         if ($toolKey -eq 'undo') {
           if ($script:strokes.Count -gt 0) {
             $script:strokes.RemoveAt($script:strokes.Count - 1)
@@ -1176,6 +1277,10 @@ function Invoke-OneCapture {
           Draw-Stroke $script:inkG $stroke 0 0
         }
         $s.Invalidate()
+        return
+      }
+      if ($script:tool -eq 'text' -and $script:sel.Contains($e.X, $e.Y)) {
+        Show-TextEditor $s $e.X $e.Y
         return
       }
       # A drawing tool owns the body: press starts a stroke instead of a move.

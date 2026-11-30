@@ -129,8 +129,8 @@ const index = {
       name: pkg.name,
       title: { en: 'Screenshot to chat', zh: '对话截屏' },
       description: {
-        en: 'Screenshot entry for the composer, in the tool row and the “+” menu (both switchable; the menu row sits in the Add group, right under File). Drag a region, annotate it (pen, box, arrow, numbered steps, mosaic, undo, colour; pen weight and mosaic coarseness step by right-click), and the PNG lands in the draft as an attachment. Windows only.',
-        zh: '输入框截屏入口，工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」）。拖出选区后可涂画标注：画笔、方框、箭头、序号、马赛克、撤销、换色（笔宽与马赛克强度右键切换），确认后 PNG 作为附件插入当前草稿。仅 Windows。',
+        en: 'Screenshot entry for the composer, in the tool row and the “+” menu (both switchable; the menu row sits in the Add group, right under File). Drag a region, annotate it (pen, box, arrow, numbered steps, text labels, mosaic, undo, colour; pen weight and mosaic coarseness step by right-click), and the PNG lands in the draft as an attachment. Windows only.',
+        zh: '输入框截屏入口，工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」）。拖出选区后可涂画标注：画笔、方框、箭头、序号、文字、马赛克、撤销、换色（笔宽与马赛克强度右键切换），确认后 PNG 作为附件插入当前草稿。仅 Windows。',
       },
       icon,
       author: pkg.author,
