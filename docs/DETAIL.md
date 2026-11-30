@@ -2,7 +2,7 @@
 
 Adds a **Screenshot** button to the conversation composer's tool row. Clicking it puts the desktop into selection mode — everything outside the region is dimmed by half while the selection keeps its brightness — then drag to select a region. The selection stays editable: move it, drag its handles to resize it, then confirm. The result is saved as a PNG, copied to the clipboard, and inserted into the current draft as an image attachment, ready to send together with your message.
 
-The chrome follows the common capture-tool layout: a thin dark dashed outline, eight white round handles, a white rounded size chip just outside the top-left corner (`W * H`), and one white rounded bar under the selection holding flat identical items: six annotation tools at its left ([pen][box][arrow][mosaic][undo][color]) and Copy / Cancel / Insert into chat after them.
+The chrome follows the common capture-tool layout: a thin dark dashed outline, eight white round handles, a white rounded size chip just outside the top-left corner (`W * H`), and one white rounded bar under the selection holding flat identical items: seven annotation tools at its left ([pen][box][arrow][number][mosaic][undo][color]) and Copy / Cancel / Insert into chat after them.
 
 ## Usage
 
@@ -10,7 +10,7 @@ The chrome follows the common capture-tool layout: a thin dark dashed outline, e
 2. Click the **Screenshot** entry in the composer tool row or in the `+` menu.
 3. Drag over the area you want to capture. A single click on a window picks that window instead; hovering previews it with the dashed outline.
 4. Adjust: drag inside the selection to move it, drag a corner or edge handle to resize it.
-5. Annotate: pick a tool from the bar's left half; the pen draws freehand, box/arrow/mosaic take a dragged rectangle, mosaic pixelates the pixels underneath, the colour chip cycles 红/黄/蓝/黑/白, and `Ctrl+Z` or the undo item drops the last stroke. Picking the active tool again returns the body to moving.
+5. Annotate: pick a tool from the bar's left half; the pen draws freehand, box/arrow/mosaic take a dragged rectangle, mosaic pixelates the pixels underneath, number stamps 1, 2, 3 … on each click, the colour chip cycles 红/黄/蓝/黑/白, and `Ctrl+Z` or the undo item drops the last stroke. Right-clicking the pen or mosaic button steps 细/中/粗 and the hover card shows the current setting. Picking the active tool again returns the body to moving.
 6. Confirm with `Enter`, a double-click inside the selection, or the **Insert into chat** pill. **Copy** puts the image on the clipboard without closing the selection (the label briefly reads "已复制"). **Cancel** and `Esc` discard it.
 7. The screenshot appears as an attachment in the composer. Type your question and send.
 

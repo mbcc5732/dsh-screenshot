@@ -86,6 +86,15 @@ $script:penColors = @(
   [System.Drawing.Color]::FromArgb(255, 255, 255, 255)
 )
 $script:penColorIndex = 0
+# Stroke weight and mosaic coarseness cycle on right-click, so the bar keeps one
+# button per tool instead of six extra pickers.
+$script:penWidths = @(2, 3, 6)
+$script:penWidthIndex = 1
+$script:mosaicBlocks = @(5, 8, 14)
+$script:mosaicIndex = 1
+$script:widthLabels = @('细', '中', '粗')
+# Step numbering: each click drops the next integer on the region.
+$script:numberNext = 1
 # Each stroke: @{ Kind; Color; Width; Points; Rect }. A mosaic keeps its rect
 # and re-samples the frozen frame on every replay instead of storing pixels.
 $script:strokes = New-Object System.Collections.ArrayList
@@ -101,13 +110,27 @@ function Get-PenColor {
 }
 
 function Get-PenWidth {
-  return [single][Math]::Max(2, (S 3))
+  return [single][Math]::Max(2, (S $script:penWidths[$script:penWidthIndex]))
+}
+
+function Get-MosaicBlock {
+  return [int][Math]::Max(3, (S $script:mosaicBlocks[$script:mosaicIndex]))
+}
+
+# Hover text carries the live档位, which is how right-click stays discoverable.
+function Get-ToolLabel {
+  param([string]$key)
+  if ($key -eq 'pen') { return ('画笔 · ' + $script:widthLabels[$script:penWidthIndex] + '（右键切）') }
+  if ($key -eq 'mosaic') { return ('马赛克 · ' + $script:widthLabels[$script:mosaicIndex] + '（右键切）') }
+  if ($script:toolLabels.ContainsKey($key)) { return $script:toolLabels[$key] }
+  return $key
 }
 
 # Rebuild the transparent layer: every stroke replays in screen coordinates,
 # which is what undo needs after a stroke has already been painted into it.
 function Reset-Annotation {
   $script:strokes = New-Object System.Collections.ArrayList
+  $script:numberNext = 1
   $script:drawing = $false
   $script:drawStart = New-Object System.Drawing.Point(0, 0)
   $script:drawEnd = New-Object System.Drawing.Point(0, 0)
@@ -125,6 +148,8 @@ function Reset-Annotation {
 # than points so the chrome keeps its measured size at any display scaling.
 $script:chipFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 15, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
 $script:labelFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 14, [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+# Digits inside the step badges: semi-bold so a "6" still reads at 24px diameter.
+$script:numFont = New-Object System.Drawing.Font('Microsoft YaHei UI', 14, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
 
 # Chrome is authored in logical pixels and painted in physical ones: the desktop
 # here is physical-pixel space, so every size below runs through S() using the
@@ -166,8 +191,10 @@ function Set-UiScale {
   $script:scale = $factor
   if ($null -ne $script:chipFont) { try { $script:chipFont.Dispose() } catch { } }
   if ($null -ne $script:labelFont) { try { $script:labelFont.Dispose() } catch { } }
+  if ($null -ne $script:numFont) { try { $script:numFont.Dispose() } catch { } }
   $script:chipFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](15 * $factor)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
   $script:labelFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](14 * $factor)), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
+  $script:numFont = New-Object System.Drawing.Font('Microsoft YaHei UI', ([single](14 * $factor)), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
   $script:accentPen.Width = [single][Math]::Max(1, [Math]::Round(1.4 * $factor))
   $script:accentPen.DashPattern = @([single]2.5, [single]2.5)
   $script:iconPen.Width = [single](1.4 * $factor)
@@ -339,7 +366,7 @@ function Get-HandleAt {
 }
 
 # Toolbar geometry: a white rounded strip under
-# the selection - [pen][rect][arrow][mosaic][undo][color] | [复制][取消] | [插入对话].
+# the selection - [pen][rect][arrow][number][mosaic][undo][color] | [复制][取消] | [插入对话].
 function Get-ToolbarLayout {
   param($r)
   $barH = S 42
@@ -350,7 +377,7 @@ function Get-ToolbarLayout {
   $divPad = S 10
   $btn = S 30
   $btnGap = S 4
-  $toolNames = @('pen', 'rect', 'arrow', 'mosaic', 'undo', 'color')
+  $toolNames = @('pen', 'rect', 'arrow', 'number', 'mosaic', 'undo', 'color')
 
   $mg = $script:measureG
   $twCopy = [int][Math]::Ceiling($mg.MeasureString($script:labelCopy, $script:labelFont).Width)
@@ -403,10 +430,10 @@ function Get-ToolbarLayout {
   }
 }
 
-$script:toolNames = @('pen', 'rect', 'arrow', 'mosaic', 'undo', 'color')
-$script:toolLabels = @{ pen = '画笔'; rect = '方框'; arrow = '箭头'; mosaic = '马赛克'; undo = '撤销'; color = '换色' }
+$script:toolNames = @('pen', 'rect', 'arrow', 'number', 'mosaic', 'undo', 'color')
+$script:toolLabels = @{ pen = '画笔'; rect = '方框'; arrow = '箭头'; number = '序号'; mosaic = '马赛克'; undo = '撤销'; color = '换色' }
 
-# Hover hint above the tool: a white card with the tool's name, because six
+# Hover hint above the tool: a white card with the tool's name, because the
 # glyphs at 16px cannot carry their meaning on their own.
 function Draw-ToolTip {
   param($gg, $rect, [string]$text)
@@ -564,7 +591,24 @@ function Draw-Stroke {
   param($gg, $stroke, [int]$ox = 0, [int]$oy = 0)
   if ($null -eq $stroke) { return }
   if ($stroke.Kind -eq 'mosaic') {
-    Draw-MosaicBlock $gg $stroke.Rect $ox $oy (S 8)
+    $block = (S 8)
+    if ($stroke.ContainsKey('Block')) { $block = $stroke.Block }
+    Draw-MosaicBlock $gg $stroke.Rect $ox $oy $block
+    return
+  }
+  if ($stroke.Kind -eq 'number') {
+    # A filled disc with the step number knocked out of it: solid enough to read
+    # over any screenshot, and the digit flips to dark on a light fill.
+    $p = $stroke.Point
+    $rad = [single](S 12)
+    $cx = [single]($p.X - $ox); $cy = [single]($p.Y - $oy)
+    $brush = New-Object System.Drawing.SolidBrush($stroke.Color)
+    try { $gg.FillEllipse($brush, ($cx - $rad), ($cy - $rad), ($rad * 2), ($rad * 2)) } finally { $brush.Dispose() }
+    $lum = ($stroke.Color.R * 0.299) + ($stroke.Color.G * 0.587) + ($stroke.Color.B * 0.114)
+    $tb = $script:whiteBrush
+    if ($lum -ge 150) { $tb = $script:inkBrush }
+    $box = New-Object System.Drawing.RectangleF(($cx - $rad), ($cy - $rad), ($rad * 2), ($rad * 2))
+    $gg.DrawString([string]$stroke.Num, $script:numFont, $tb, $box, $script:centerFormat)
     return
   }
   $pen = New-Object System.Drawing.Pen($stroke.Color, [single]$stroke.Width)
@@ -651,6 +695,16 @@ function Draw-ToolIcon {
     $gg.DrawLine($pen, $x1, $y1, $x2, $y2)
     $gg.DrawLine($pen, $x2, $y2, [single]($x2 - $s * 0.3), [single]($y2 + $s * 0.12))
     $gg.DrawLine($pen, $x2, $y2, [single]($x2 - $s * 0.06), [single]($y2 + $s * 0.3))
+    return
+  }
+  if ($kind -eq 'number') {
+    # A ring with a line-drawn "1" inside: reads as "step badge" at 16px without
+    # needing a filled glyph that would fight the 1.4px stroke family.
+    $gg.DrawEllipse($pen, [single]($x + $s * 0.15), [single]($y + $s * 0.15), [single]($s * 0.7), [single]($s * 0.7))
+    $mid = [single]($x + $s * 0.5)
+    $gg.DrawLine($pen, $mid, [single]($y + $s * 0.3), $mid, [single]($y + $s * 0.72))
+    $gg.DrawLine($pen, [single]($mid - $s * 0.09), [single]($y + $s * 0.37), $mid, [single]($y + $s * 0.3))
+    $gg.DrawLine($pen, [single]($mid - $s * 0.07), [single]($y + $s * 0.72), [single]($mid + $s * 0.07), [single]($y + $s * 0.72))
     return
   }
   if ($kind -eq 'mosaic') {
@@ -757,7 +811,7 @@ function Finish-Stroke {
   } elseif ($script:tool -eq 'mosaic') {
     $r = Get-DragRect $script:drawStart (New-Object System.Drawing.Point($x, $y))
     if ($r.Width -lt 6 -or $r.Height -lt 6) { return }
-    $stroke = @{ Kind = 'mosaic'; Color = $color; Width = $width; Rect = $r }
+    $stroke = @{ Kind = 'mosaic'; Color = $color; Width = $width; Rect = $r; Block = (Get-MosaicBlock) }
   } else {
     $r = Get-DragRect $script:drawStart (New-Object System.Drawing.Point($x, $y))
     if ($r.Width -lt 3 -or $r.Height -lt 3) { return }
@@ -855,7 +909,7 @@ function Draw-Toolbar {
   if ($script:hoverButton.StartsWith('tool:')) {
     $hoverKey = $script:hoverButton.Substring(5)
     if ($script:toolLabels.ContainsKey($hoverKey)) {
-      Draw-ToolTip $gg $tools[$hoverKey] $script:toolLabels[$hoverKey]
+      Draw-ToolTip $gg $tools[$hoverKey] (Get-ToolLabel $hoverKey)
     }
   }
 }
@@ -1056,6 +1110,23 @@ function Invoke-OneCapture {
   $form.Add_MouseDown({
     param($s, $e)
     if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
+      # Right-click on a tool cycles its setting instead of leaving the capture:
+      # one button per tool still covers fine / medium / coarse.
+      if ($script:phase -eq 'adjust') {
+        $rButton = Get-ButtonAt $e.X $e.Y
+        if ($rButton -eq 'tool:pen') {
+          $script:penWidthIndex = ($script:penWidthIndex + 1) % $script:penWidths.Count
+          $script:hoverButton = $rButton
+          $s.Invalidate()
+          return
+        }
+        if ($rButton -eq 'tool:mosaic') {
+          $script:mosaicIndex = ($script:mosaicIndex + 1) % $script:mosaicBlocks.Count
+          $script:hoverButton = $rButton
+          $s.Invalidate()
+          return
+        }
+      }
       $script:committed = $false
       $s.Close()
       return
@@ -1092,6 +1163,18 @@ function Invoke-OneCapture {
         }
         # Picking the active tool again hands the body drag back to the region.
         if ($script:tool -eq $toolKey) { $script:tool = 'move' } else { $script:tool = $toolKey }
+        $s.Invalidate()
+        return
+      }
+      # A step badge drops on the click point: numbering takes no drag, so it
+      # commits immediately and the counter moves on.
+      if ($script:tool -eq 'number' -and $script:sel.Contains($e.X, $e.Y)) {
+        $stroke = @{ Kind = 'number'; Color = (Get-PenColor); Width = (Get-PenWidth); Point = (New-Object System.Drawing.Point($e.X, $e.Y)); Num = $script:numberNext }
+        $script:numberNext++
+        if ($null -ne $script:inkG) {
+          [void]$script:strokes.Add($stroke)
+          Draw-Stroke $script:inkG $stroke 0 0
+        }
         $s.Invalidate()
         return
       }
