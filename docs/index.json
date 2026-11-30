@@ -41,8 +41,8 @@
         "zh": "对话截屏"
       },
       "description": {
-        "en": "Screenshot entry for the composer, in the tool row and the “+” menu (both switchable; the menu row sits in the Add group, right under File). Drag a region, annotate it (pen, box, arrow, mosaic, undo, colour), and the PNG lands in the draft as an attachment. Windows only.",
-        "zh": "输入框截屏入口，工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」）。拖出选区后可涂画标注：画笔、方框、箭头、马赛克、撤销、换色，确认后 PNG 作为附件插入当前草稿。仅 Windows。"
+        "en": "Screenshot entry for the composer, in the tool row and the “+” menu (both switchable; the menu row sits in the Add group, right under File). Drag a region, annotate it (pen, box, arrow, numbered steps, mosaic, undo, colour; pen weight and mosaic coarseness step by right-click), and the PNG lands in the draft as an attachment. Windows only.",
+        "zh": "输入框截屏入口，工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」）。拖出选区后可涂画标注：画笔、方框、箭头、序号、马赛克、撤销、换色（笔宽与马赛克强度右键切换），确认后 PNG 作为附件插入当前草稿。仅 Windows。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiIgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2Ij4KICA8cGF0aCBkPSJNOS4xNSAxMi43NUgxMy41UTE4IDcuNjUgMjIuNSAxMi43NUgyNi44NUEzLjc1IDMuNzUgMCAwIDEgMzAuNiAxNi41VjI2Ljg1QTMuNzUgMy43NSAwIDAgMSAyNi44NSAzMC42SDkuMTVBMy43NSAzLjc1IDAgMCAxIDUuNCAyNi44NVYxNi41QTMuNzUgMy43NSAwIDAgMSA5LjE1IDEyLjc1WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I3ZGQ4IiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgogIDxjaXJjbGUgY3g9IjE4IiBjeT0iMjEuNiIgcj0iNS4yNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I3ZGQ4IiBzdHJva2Utd2lkdGg9IjMiLz4KPC9zdmc+DQo=",
       "author": "34394",
@@ -69,12 +69,12 @@
       },
       "versions": [
         {
-          "version": "1.2.2",
-          "publishTimestamp": 1796025187,
+          "version": "1.2.3",
+          "publishTimestamp": 1796027372,
           "source": {
             "type": "git",
             "url": "https://github.com/mbcc5732/dsh-screenshot",
-            "commit": "d8f1d1d5101a7119eaf49b202226d8d6352fa5e1"
+            "commit": "8054cbabb6e1a7e4e08d29edb4df969043fa8b1b"
           }
         }
       ]
