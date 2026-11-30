@@ -66,6 +66,65 @@ window.__ModuleLoader__.load({
       } catch (error) { /* diagnostics never break the plugin */ }
     }
 
+    // The "+" menu's two sections are a hard-coded roster inside
+    // @deepseek-ai/dsh-client-ui-commands (Add = file/goal/plan/feedback,
+    // Commands = compact/permission/model/export); a contribution outside both
+    // rosters is appended to the end of Commands and there is no public way to
+    // ask for the Add group. So the runtime's candidate builder is wrapped: for
+    // the empty-query menu only - the one place sections exist - the screenshot
+    // row is lifted out and re-inserted directly below "file", carrying the
+    // Add group's own section label. A typed query keeps the shared ranking
+    // untouched, and if a future build renames the method nothing matches and
+    // the row simply stays where it was.
+    const PIN_MARK = '__dshScreenshotMenuPin'
+
+    function liftRow(rows) {
+      if (!Array.isArray(rows) || rows.length < 2) return rows
+      const moving = []
+      const rest = []
+      for (const row of rows) {
+        if (row && row.name === 'screenshot') moving.push(row)
+        else rest.push(row)
+      }
+      if (moving.length === 0) return rows
+      const anchor = rest.findIndex((row) => row && row.name === 'file')
+      if (anchor === -1) return rows
+      const section = rest[anchor].section
+      const lifted = moving.map((row) => (section === undefined ? row : Object.assign({}, row, { section })))
+      return rest.slice(0, anchor + 1).concat(lifted, rest.slice(anchor + 1))
+    }
+
+    function pinScreenshotRow(commandUi) {
+      try {
+        const carrier = typeof commandUi.candidates === 'function' ? commandUi : Object.getPrototypeOf(commandUi)
+        const original = carrier && carrier.candidates
+        if (typeof original !== 'function') {
+          diag({ stage: 'pin-missing' })
+          return
+        }
+        if (carrier[PIN_MARK] === true) return
+        const wrapped = function (...args) {
+          const result = original.apply(this, args)
+          if (result === null || typeof result !== 'object' || typeof result.then !== 'function') return result
+          return result.then((rows) => liftRow(rows))
+        }
+        carrier[PIN_MARK] = true
+        carrier.candidates = wrapped
+        let applied = carrier.candidates === wrapped
+        if (!applied) {
+          const proto = Object.getPrototypeOf(carrier)
+          if (proto && typeof proto.candidates === 'function' && proto[PIN_MARK] !== true) {
+            proto[PIN_MARK] = true
+            proto.candidates = wrapped
+            applied = proto.candidates === wrapped
+          }
+        }
+        diag({ stage: 'pin', applied })
+      } catch (error) {
+        diag({ stage: 'pin-failed', error: String((error && error.stack) || error) })
+      }
+    }
+
     // Camera glyph: rounded body, a viewfinder hump on the top edge, thick lens
     // ring - one path so the hump merges into the outline. Shared by the
     // composer button and the two menu rows.
@@ -227,13 +286,17 @@ window.__ModuleLoader__.load({
           return
         }
 
+        pinScreenshotRow(commandUi)
+
         try {
           ctx.effect(() => commandUi.register({
             name: 'screenshot',
             label: () => tr('row'),
             description: () => tr('rowDesc'),
             icon: CameraIcon,
-            available: () => true,
+            // Re-read on every menu build, so switching to "toolbar only" drops
+            // the row from the menu on the next open instead of leaving it behind.
+            available: () => placement !== 'toolbar',
             ui: {
               kind: 'action',
               run(session) {

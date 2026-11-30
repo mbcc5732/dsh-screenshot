@@ -19,7 +19,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 The `+` menu carries a **Screenshot entry** row with three options; a pick applies immediately and is remembered in browser localStorage across restarts:
 
 - **Both places** (default) — button plus menu row.
-- **`+` menu only** — the button retracts, leaving one menu row, exactly like Doubao (it sits at the end of the 指令 group, so a short window may need a small scroll).
+- **`+` menu only** — the button retracts, leaving one menu row, exactly like Doubao (it sits in the 添加 group, right under 文件).
 - **Toolbar button only** — just the camera button left of the composer.
 
 Chrome: everything outside the selection is dimmed by half while the region keeps its brightness; a dark dashed outline, eight white round handles, a white rounded size chip outside the top-left corner, and a white rounded action bar under the selection holding three identical items (Copy / Cancel / Insert into chat). No toasts.
