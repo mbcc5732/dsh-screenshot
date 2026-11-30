@@ -1,5 +1,7 @@
 # DSH 对话截屏
 
+[![DSH Market](https://raw.githubusercontent.com/2BingLing/dsh-market/master/assets/readme/badge-listed-zh.svg)](https://dsh.market/) [![仅 Windows](https://img.shields.io/badge/platform-Windows-0078d4)](#安装)
+
 截屏入口有两个位置：输入框工具栏的相机按钮，以及输入框「+」菜单里的「截图」一行。点任意一处都能拖出选区（界面就是常见截图工具那套：选区外压暗、虚线选框、尺寸标签、底部工具条），确认后 PNG 作为图片附件插入当前草稿。默认两处都放，可以用菜单里的「截图入口」切换成只放菜单或只放按钮。
 
 ![选区界面](docs/preview.png)

@@ -1,5 +1,7 @@
 # DSH Screenshot
 
+[![DSH Market](https://raw.githubusercontent.com/2BingLing/dsh-market/master/assets/readme/badge-listed-en.svg)](https://dsh.market/) [![Windows only](https://img.shields.io/badge/platform-Windows-0078d4)](#install)
+
 The capture entry has two possible homes: a camera button in the composer tool row, and a **Screenshot** row in the composer `+` menu. Either one drags a region (the chrome is the familiar capture-tool layout: dimmed desktop, dashed outline, size chip, action bar), confirms, and the PNG lands in the draft as an image attachment. Both places ship enabled; the **Screenshot entry** row in that same menu switches between menu only, button only, or both.
 
 **Windows only.** The overlay is a Windows PowerShell + WinForms window; other platforms are refused explicitly (HTTP 501) instead of failing silently.
