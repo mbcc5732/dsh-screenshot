@@ -48,8 +48,12 @@
 
 ## 安装
 
+```bash
+dsh plugin --profile web add github:mbcc5732/dsh-screenshot
+```
+
 - **本地**：把本目录放进 `default-workspace/`，用 `cordis.patch.yml` 挂载即可（当前就是这种用法）。
-- **从插件市场上架/安装**：见下一节。
+- **走插件市场索引**：把 `https://mbcc5732.github.io/dsh-screenshot/index.json` 添加为索引源，搜「截图」即可安装，与上一条是同一个包，细节见下一节。
 
 ## 上架到插件市场
 

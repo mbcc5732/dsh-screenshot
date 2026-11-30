@@ -48,8 +48,12 @@ Pick it in the **Screenshot entry** row of the `+` menu; the value survives a re
 
 ## Install
 
+```bash
+dsh plugin --profile web add github:mbcc5732/dsh-screenshot
+```
+
 - **Locally**: drop this directory into `default-workspace/` and mount it through `cordis.patch.yml` — that is how it currently runs.
-- **From the plugin market**: see below.
+- **Through the market index**: add `https://mbcc5732.github.io/dsh-screenshot/index.json` as an index source, search `截图`, install. Same bundle, see below.
 
 ## Publishing to the plugin market
 
