@@ -404,6 +404,27 @@ function Get-ToolbarLayout {
 }
 
 $script:toolNames = @('pen', 'rect', 'arrow', 'mosaic', 'undo', 'color')
+$script:toolLabels = @{ pen = '画笔'; rect = '方框'; arrow = '箭头'; mosaic = '马赛克'; undo = '撤销'; color = '换色' }
+
+# Hover hint above the tool: a white card with the tool's name, because six
+# glyphs at 16px cannot carry their meaning on their own.
+function Draw-ToolTip {
+  param($gg, $rect, [string]$text)
+  $ts = $gg.MeasureString($text, $script:labelFont)
+  $padX = S 8; $padY = S 5
+  $w = [int][Math]::Ceiling($ts.Width + $padX * 2)
+  $h = [int][Math]::Ceiling($ts.Height + $padY * 2)
+  $x = [int]($rect.X + ($rect.Width / 2)) - [int]($w / 2)
+  $y = $rect.Y - $h - (S 6)
+  $margin = S 4
+  if ($y -lt $margin) { $y = $rect.Y + $rect.Height + (S 6) }
+  if ($x -lt $margin) { $x = $margin }
+  if (($x + $w) -gt ($script:vs.Width - $margin)) { $x = $script:vs.Width - $margin - $w }
+  $box = New-Object System.Drawing.Rectangle($x, $y, $w, $h)
+  Draw-Card $gg $box (S 6)
+  $tf = New-Object System.Drawing.RectangleF(($x + $padX), ($y + $padY), ($w - $padX * 2), ($h - $padY * 2))
+  $gg.DrawString($text, $script:labelFont, $script:inkBrush, $tf, $script:centerFormat)
+}
 
 function Get-ButtonAt {
   param([int]$px, [int]$py)
@@ -633,14 +654,19 @@ function Draw-ToolIcon {
     return
   }
   if ($kind -eq 'mosaic') {
-    $d = [single]($s * 0.26)
-    $g = [single]($s * 0.22)
+    # Two-by-two blocks packed tight with a hairline gutter, so the glyph reads
+    # as one patch broken into pixels rather than four loose squares.
+    $d = [single]($s * 0.34)
+    $g = [single]($s * 0.06)
+    $span = ($d * 2) + $g
+    $x0 = [single]($x + (($s - $span) / 2))
+    $y0 = [single]($y + (($s - $span) / 2))
     $brush = New-Object System.Drawing.SolidBrush($script:inkColor)
     try {
-      $gg.FillRectangle($brush, [single]($x + $g), [single]($y + $g), $d, $d)
-      $gg.FillRectangle($brush, [single]($x + $g + $d + $g), [single]($y + $g), $d, $d)
-      $gg.FillRectangle($brush, [single]($x + $g), [single]($y + $g + $d + $g), $d, $d)
-      $gg.FillRectangle($brush, [single]($x + $g + $d + $g), [single]($y + $g + $d + $g), $d, $d)
+      $gg.FillRectangle($brush, $x0, $y0, $d, $d)
+      $gg.FillRectangle($brush, [single]($x0 + $d + $g), $y0, $d, $d)
+      $gg.FillRectangle($brush, $x0, [single]($y0 + $d + $g), $d, $d)
+      $gg.FillRectangle($brush, [single]($x0 + $d + $g), [single]($y0 + $d + $g), $d, $d)
     } finally { $brush.Dispose() }
     return
   }
@@ -825,6 +851,13 @@ function Draw-Toolbar {
   }
 
   Draw-ItemContent $gg $layout['insert'] $script:labelInsert 'check' $script:iconPen $script:inkBrush $script:labelFont
+
+  if ($script:hoverButton.StartsWith('tool:')) {
+    $hoverKey = $script:hoverButton.Substring(5)
+    if ($script:toolLabels.ContainsKey($hoverKey)) {
+      Draw-ToolTip $gg $tools[$hoverKey] $script:toolLabels[$hoverKey]
+    }
+  }
 }
 
 # Crop the frozen frame and lay every stroke on top in one blit: the layer is
