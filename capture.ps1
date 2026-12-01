@@ -10,7 +10,10 @@
   # Host process to watch: if it dies, a full-screen overlay must not survive it.
   [int]$ParentPid = 0,
   # System-wide hotkey spec ('alt+shift+s') or 'off' for window-only capture.
-  [string]$Hotkey = 'off'
+  [string]$Hotkey = 'off',
+  # Floating ball: 'on' keeps a small always-on-top button on the desktop that
+  # starts a capture with one click, 'off' removes it.
+  [string]$Float = 'on'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -131,6 +134,279 @@ public static class DshHotkey {
 '@ -ErrorAction Stop
 } catch { }
 
+# Floating ball: a 48px disc pinned above every window that starts a capture on
+# one click, so a shot is one gesture away even when DSH sits behind another app.
+# It runs on its own STA thread - the resident loop is blocked on stdin - and it
+# never activates, because taking focus would pull DSH forward only to have it
+# hidden again by the capture.
+try {
+  Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public static class DshFloat {
+  private const int WS_EX_NOACTIVATE = 0x08000000;
+  private const int WS_EX_TOOLWINDOW = 0x00000080;
+  private const int WS_EX_TOPMOST = 0x00000008;
+  [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hWnd);
+  [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+
+  private static string posFile;
+  private static string flagFile;
+  private static Ball ball;
+  private static System.Threading.Thread thread;
+  private static bool suspended;
+
+  public static string Last = "none";
+
+  private sealed class Ball : Form {
+    public bool UserVisible = true;
+    private bool dragging;
+    private bool moved;
+    private Point grabCursor;
+    private Point grabOrigin;
+    private bool hover;
+
+    public Ball() {
+      FormBorderStyle = FormBorderStyle.None;
+      StartPosition = FormStartPosition.Manual;
+      ShowInTaskbar = false;
+      TopMost = true;
+      AutoScaleMode = AutoScaleMode.None;
+      DoubleBuffered = true;
+      SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+      Size = new Size(48, 48);
+      Opacity = 0.95;
+      Cursor = Cursors.Hand;
+      var menu = new ContextMenuStrip();
+      menu.Items.Add("截图", null, delegate { Fire(); });
+      menu.Items.Add("隐藏悬浮球", null, delegate { HideByUser(); });
+      menu.Items.Add("退出截图服务", null, delegate { Quit(); });
+      ContextMenuStrip = menu;
+    }
+
+    protected override CreateParams CreateParams {
+      get {
+        var cp = base.CreateParams;
+        cp.ExStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+        return cp;
+      }
+    }
+
+    // WinForms still rescales a form to the monitor DPI once the handle exists,
+    // even with AutoScaleMode.None on this build. The ball must stay 48 physical
+    // pixels to sit next to the toolbar icons at the same visual size.
+    protected override void OnHandleCreated(EventArgs e) {
+      base.OnHandleCreated(e);
+      if (Width != 48 || Height != 48) { Size = new Size(48, 48); }
+    }
+
+    protected override void OnResize(EventArgs e) {
+      base.OnResize(e);
+      using (var path = new GraphicsPath()) {
+        path.AddEllipse(0, 0, Width, Height);
+        var old = Region;
+        Region = new Region(path);
+        if (old != null) { old.Dispose(); }
+      }
+    }
+
+    protected override void OnPaint(PaintEventArgs e) {
+      var g = e.Graphics;
+      g.SmoothingMode = SmoothingMode.AntiAlias;
+      g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+      using (var path = new GraphicsPath()) {
+        path.AddEllipse(0, 0, Width - 1, Height - 1);
+        using (var brush = new SolidBrush(hover ? Color.White : Color.FromArgb(246, 248, 250))) {
+          g.FillPath(brush, path);
+        }
+        using (var pen = new Pen(Color.FromArgb(206, 212, 219), 1f)) {
+          g.DrawPath(pen, path);
+        }
+      }
+      var ink = Color.FromArgb(38, 43, 51);
+      using (var pen = new Pen(ink, 1.6f)) {
+        pen.LineJoin = LineJoin.Round;
+        using (var body = new GraphicsPath()) {
+          body.AddArc(11, 16, 6, 6, 180, 90);
+          body.AddArc(31, 16, 6, 6, 270, 90);
+          body.AddArc(31, 30, 6, 6, 0, 90);
+          body.AddArc(11, 30, 6, 6, 90, 90);
+          body.CloseFigure();
+          g.DrawPath(pen, body);
+        }
+        g.DrawLines(pen, new PointF[] { new PointF(18f, 16f), new PointF(19.6f, 12.6f), new PointF(28.4f, 12.6f), new PointF(30f, 16f) });
+        g.DrawEllipse(pen, 19.4f, 19.4f, 9.2f, 9.2f);
+        using (var dot = new SolidBrush(ink)) { g.FillEllipse(dot, 23.2f, 23.2f, 2.4f, 2.4f); }
+      }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) {
+      if (e.Button == MouseButtons.Left) {
+        dragging = true;
+        moved = false;
+        grabCursor = Cursor.Position;
+        grabOrigin = Location;
+        SetCapture(Handle);
+      }
+      base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e) {
+      if (dragging) {
+        var now = Cursor.Position;
+        var dx = now.X - grabCursor.X;
+        var dy = now.Y - grabCursor.Y;
+        if (!moved && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4)) { moved = true; }
+        if (moved) { Location = new Point(grabOrigin.X + dx, grabOrigin.Y + dy); }
+      }
+      base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e) {
+      if (e.Button == MouseButtons.Left && dragging) {
+        dragging = false;
+        ReleaseCapture();
+        if (moved) { DshFloat.SavePos(Location); } else { Fire(); }
+      }
+      base.OnMouseUp(e);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    // One click, one gesture: the host turns this line into a capture on the
+    // same path as the hotkey, so both entries behave identically downstream.
+    private void Fire() {
+      try { Console.Out.WriteLine("FLOAT"); Console.Out.Flush(); } catch { }
+    }
+
+    private void HideByUser() {
+      UserVisible = false;
+      Hide();
+      WriteFlag(false);
+      try { Console.Out.WriteLine("FLOATSTATE|off"); Console.Out.Flush(); } catch { }
+    }
+  }
+
+  public static void Start(bool visible) {
+    if (ball != null) { SetVisible(visible); return; }
+    var temp = Path.GetTempPath();
+    posFile = Path.Combine(temp, "dsh-screenshot-float-pos.txt");
+    flagFile = Path.Combine(temp, "dsh-screenshot-float.txt");
+    var form = new Ball();
+    form.UserVisible = visible;
+    form.Location = LoadPos(form.Size);
+    ball = form;
+    Last = "pending";
+    var runner = new System.Threading.Thread(delegate() {
+      try {
+        form.Handle.ToString();
+        Last = "on";
+        if (!form.UserVisible) { form.Hide(); }
+        try { Console.Out.WriteLine("FLOATSTATE|ok|on"); Console.Out.Flush(); } catch { }
+        Application.Run(form);
+      } catch (Exception error) {
+        Last = "error:" + error.GetType().Name;
+      }
+    });
+    runner.IsBackground = true;
+    runner.SetApartmentState(System.Threading.ApartmentState.STA);
+    thread = runner;
+    runner.Start();
+  }
+
+  public static void SetVisible(bool visible) {
+    var form = ball;
+    Last = visible ? "on" : "off";
+    if (form == null) { return; }
+    try {
+      form.Invoke(new Action(delegate() {
+        form.UserVisible = visible;
+        if (visible) {
+          if (!suspended) { form.Show(); form.TopMost = true; }
+        } else {
+          form.Hide();
+        }
+        WriteFlag(visible);
+      }));
+    } catch { }
+  }
+
+  // The ball floats above everything, so it steps out of the frame for the grab
+  // and comes back afterwards - unless the user hid it on purpose.
+  public static void Suspend() {
+    var form = ball;
+    if (form == null || suspended) { return; }
+    suspended = true;
+    try { form.Invoke(new Action(delegate() { if (form.UserVisible) { form.Hide(); } })); } catch { }
+  }
+
+  public static void Resume() {
+    var form = ball;
+    if (form == null || !suspended) { return; }
+    suspended = false;
+    try { form.Invoke(new Action(delegate() { if (form.UserVisible) { form.Show(); form.TopMost = true; } })); } catch { }
+  }
+
+  public static void Stop() {
+    var form = ball;
+    var runner = thread;
+    ball = null;
+    thread = null;
+    suspended = false;
+    Last = "off";
+    if (form == null) { return; }
+    try { form.Invoke(new Action(delegate() { Application.ExitThread(); })); } catch { }
+    try { if (runner != null) { runner.Join(500); } } catch { }
+  }
+
+  // The resident loop sits blocked on stdin, so a menu action that has to end
+  // the service can only do it from here. The host restarts it on the next shot.
+  private static void Quit() {
+    try { Console.Out.WriteLine("FLOATQUIT"); Console.Out.Flush(); } catch { }
+    System.Threading.Thread.Sleep(150);
+    Environment.Exit(0);
+  }
+
+  private static Point LoadPos(Size size) {
+    var area = Screen.PrimaryScreen.WorkingArea;
+    var fallback = new Point(area.Right - 48 - 40, area.Bottom - 48 - 120);
+    try {
+      if (File.Exists(posFile)) {
+        var parts = File.ReadAllText(posFile).Trim().Split(',');
+        int x, y;
+        if (parts.Length == 2 && int.TryParse(parts[0], out x) && int.TryParse(parts[1], out y)) {
+          return Clamp(new Point(x, y), size);
+        }
+      }
+    } catch { }
+    return fallback;
+  }
+
+  private static Point Clamp(Point p, Size size) {
+    var area = SystemInformation.VirtualScreen;
+    var x = Math.Max(area.Left, Math.Min(p.X, area.Right - size.Width));
+    var y = Math.Max(area.Top, Math.Min(p.Y, area.Bottom - size.Height));
+    return new Point(x, y);
+  }
+
+  internal static void SavePos(Point p) {
+    try { File.WriteAllText(posFile, p.X + "," + p.Y); } catch { }
+  }
+
+  private static void WriteFlag(bool visible) {
+    try { if (flagFile != null) { File.WriteAllText(flagFile, visible ? "on" : "off"); } } catch { }
+  }
+}
+'@ -ErrorAction Stop
+} catch { }
+
+
 # Bind (or unbind) the global hotkey from a spec such as 'alt+shift+s'.
 # The outcome also lands in a temp file, so a binding that quietly fails (usually
 # another app already owning the combo) is visible without a console attached.
@@ -173,6 +449,29 @@ function Set-Hotkey {
     Write-HotkeyState $Spec ([DshHotkey]::Last)
   } catch {
     Write-HotkeyState $Spec ('exception:' + $_.Exception.GetType().Name)
+  }
+}
+
+# Show or hide the floating ball. The outcome lands in a temp file for the same
+# reason the hotkey does: a helper has no console anyone can read.
+$script:FloatStateFile = Join-Path ([IO.Path]::GetTempPath()) 'dsh-screenshot-float-state.txt'
+function Write-FloatState([string]$Mode, [string]$Detail = '') {
+  try { [IO.File]::WriteAllText($script:FloatStateFile, "float=$Mode $Detail`n") } catch { }
+}
+
+function Set-Float {
+  param([string]$Mode = 'on')
+  try {
+    if ([string]::IsNullOrWhiteSpace($Mode) -or $Mode.Trim() -eq 'off') {
+      [DshFloat]::SetVisible($false)
+      Write-FloatState 'off'
+      return
+    }
+    [DshFloat]::Start($true)
+    [DshFloat]::SetVisible($true)
+    Write-FloatState 'on' ([DshFloat]::Last)
+  } catch {
+    Write-FloatState 'exception' ('msg=' + $_.Exception.Message)
   }
 }
 
@@ -291,6 +590,8 @@ function Activate-HostWindow {
 # for the grab and comes back when the overlay is done - the way capture tools
 # behave. Hidden/minimised hosts are left alone: they are already out of frame.
 function Hide-HostWindow {
+  # The ball floats above everything, so it would be inside the shot as well.
+  try { [DshFloat]::Suspend() } catch { }
   try {
     $handle = Find-HostWindow
     if ($handle -eq [IntPtr]::Zero) { return }
@@ -305,6 +606,7 @@ function Hide-HostWindow {
 }
 
 function Restore-HostWindow {
+  try { [DshFloat]::Resume() } catch { }
   if (-not $script:hostHidden) { return }
   $script:hostHidden = $false
   try {
@@ -1877,6 +2179,7 @@ $script:gestureWatch = $null
 
 if ($Serve) {
   Set-Hotkey $Hotkey
+  Set-Float $Float
   # Announce readiness only after the expensive part (process start, assembly
   # load, two Add-Type compiles) is behind us, so the host knows a click will be
   # served warm.
@@ -1892,6 +2195,15 @@ if ($Serve) {
     if ($line -eq 'QUIT') { break }
 
     $parts = $line.Split('|')
+    if ($parts[0] -eq 'FLOAT') {
+      $mode = 'on'
+      if ($parts.Count -gt 1) { $mode = $parts[1] }
+      Set-Float $mode
+      [Console]::Out.WriteLine('FLOATSTATE|ok|' + $mode)
+      [Console]::Out.Flush()
+      continue
+    }
+
     if ($parts[0] -eq 'HOTKEY') {
       $spec = 'off'
       if ($parts.Count -gt 1) { $spec = $parts[1] }

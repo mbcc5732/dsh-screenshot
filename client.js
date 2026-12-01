@@ -131,6 +131,51 @@ window.__ModuleLoader__.load({
       return () => { hotkeyListeners.delete(listener) }
     }
 
+    // Floating ball: the resident helper owns the always-on-top window, and this
+    // half only stores the user's choice and pushes it, so a restart comes back
+    // looking the way it was left.
+    const FLOAT_KEY = 'dsh-screenshot:float'
+    const floatListeners = new Set()
+
+    function readFloat() {
+      try {
+        return window.localStorage.getItem(FLOAT_KEY) === 'off' ? 'off' : 'on'
+      } catch (error) {
+        return 'on'
+      }
+    }
+
+    let floatVisible = readFloat()
+
+    function syncFloat() {
+      try {
+        fetch('/api/dsh-screenshot/float', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ on: floatVisible === 'on' }),
+        }).catch(() => {})
+      } catch (error) { /* the host keeps its own last value */ }
+    }
+
+    function setFloat(next) {
+      if (next !== 'on' && next !== 'off') return
+      if (next === floatVisible) return
+      floatVisible = next
+      try {
+        window.localStorage.setItem(FLOAT_KEY, next)
+      } catch (error) {
+        /* storage disabled: still applies for this session */
+      }
+      syncFloat()
+      for (const listener of floatListeners) listener(next)
+    }
+
+    function subscribeFloat(listener) {
+      floatListeners.add(listener)
+      listener(floatVisible)
+      return () => { floatListeners.delete(listener) }
+    }
+
     function setPlacement(next) {
       if (PLACEMENTS.indexOf(next) === -1 || next === placement) return
       placement = next
@@ -447,6 +492,7 @@ window.__ModuleLoader__.load({
         placement: props.getPlacement(),
         shortcut: props.getShortcut(),
         hotkey: props.getHotkey(),
+        float: props.getFloat(),
       }))
       React.useEffect(() => {
         // The "+" menu rows write the same values, so the page has to follow
@@ -454,7 +500,8 @@ window.__ModuleLoader__.load({
         const offPlacement = props.subscribePlacement((value) => setState((prev) => Object.assign({}, prev, { placement: value })))
         const offShortcut = props.subscribeShortcut((value) => setState((prev) => Object.assign({}, prev, { shortcut: value })))
         const offHotkey = props.subscribeHotkey((value) => setState((prev) => Object.assign({}, prev, { hotkey: value })))
-        return () => { offPlacement(); offShortcut(); offHotkey() }
+        const offFloat = props.subscribeFloat((value) => setState((prev) => Object.assign({}, prev, { float: value })))
+        return () => { offPlacement(); offShortcut(); offHotkey(); offFloat() }
       }, [])
       const headings = (title, desc) => h('div', null,
         h('div', { style: { fontSize: 14, fontWeight: 600, lineHeight: 1.5 } }, title),
@@ -502,6 +549,18 @@ window.__ModuleLoader__.load({
             active: state.hotkey === option.id,
             onSelect: () => props.setHotkey(option.id),
           })))
+        ),
+        h('section', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+          headings(t('floatTitle'), t('floatDesc')),
+          group([
+            { id: 'on', label: t('floatOn') },
+            { id: 'off', label: t('off') },
+          ].map((option) => h(SettingsChoice, {
+            key: option.id,
+            label: option.label,
+            active: state.float === option.id,
+            onSelect: () => props.setFloat(option.id),
+          })))
         )
       )
     }
@@ -536,6 +595,9 @@ window.__ModuleLoader__.load({
             hotkeyDesc: 'Press it with any app in front; the shot lands in the open draft',
             hkS: 'Alt + Shift + S',
             hkX: 'Ctrl + Alt + Shift + X',
+            floatTitle: 'Floating ball',
+            floatDesc: 'A small ball stays on the desktop; one click starts a capture. Drag it wherever you like, the spot is remembered, right-click to tuck it away.',
+            floatOn: 'Show the ball',
           },
           zh: {
             button: '截屏',
@@ -560,6 +622,9 @@ window.__ModuleLoader__.load({
             hotkeyDesc: '任何应用在前台都能按，截完直接进当前草稿',
             hkS: 'Alt + Shift + S',
             hkX: 'Ctrl + Alt + Shift + X',
+            floatTitle: '悬浮窗',
+            floatDesc: '桌面上常驻一个小圆球，点一下直接开始截图。可以拖到任意位置，位置会记住；右键可收起。',
+            floatOn: '显示悬浮球',
           },
         }
         const tr = (key) => (zh ? dicts.zh : dicts.en)[key] || key
@@ -593,6 +658,9 @@ window.__ModuleLoader__.load({
             setPlacement,
             setShortcut,
             setHotkey,
+            getFloat: () => floatVisible,
+            subscribeFloat,
+            setFloat,
           }),
         }, (props) => h(ScreenshotSettings, Object.assign({}, props, { t: tr }))))
 
@@ -631,6 +699,7 @@ window.__ModuleLoader__.load({
         // for shots that arrived while another app had focus.
         ctx.effect(() => {
           syncHotkey()
+          syncFloat()
           const timer = window.setInterval(() => { void pollInbox() }, 3000)
           return () => window.clearInterval(timer)
         })

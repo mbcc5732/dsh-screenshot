@@ -17,11 +17,15 @@ const OUT_DIR = join(tmpdir(), 'dsh-screenshot-tool')
 const INBOX_DIR = join(tmpdir(), 'dsh-screenshot-inbox')
 const HOTKEY_ROUTE = '/api/dsh-screenshot/hotkey'
 const INBOX_ROUTE = '/api/dsh-screenshot/inbox'
+const FLOAT_ROUTE = '/api/dsh-screenshot/float'
 const DEFAULT_HOTKEY = 'alt+shift+s'
+// The floating ball is on unless the renderer says otherwise.
+const DEFAULT_FLOAT = 'on'
 
 // One global hotkey binding for the whole process; the renderer pushes its
 // stored choice on load, so the helper always ends up matching the setting.
 let hotkeySpec = DEFAULT_HOTKEY
+let floatSpec = DEFAULT_FLOAT
 // Files waiting for the renderer: { name, path }, oldest first.
 const inbox = []
 
@@ -100,6 +104,9 @@ function startHelper() {
     // The helper registers the hotkey itself (RegisterHotKey needs a Windows
     // message loop, which the resident PowerShell already owns).
     '-Hotkey', hotkeySpec,
+    // Same story for the ball: the resident helper owns the always-on-top
+    // window, so it must exist before the first click can land on it.
+    '-Float', floatSpec,
     // The helper closes any open overlay if this process disappears.
     '-ParentPid', String(process.pid),
   ], {
@@ -168,6 +175,26 @@ function handleHelperLine(state, line) {
   // gesture to the inbox instead of replying on stdin.
   if (line === 'HOTKEY') {
     void captureFromHotkey()
+    return
+  }
+  // A click on the floating ball: same handoff as the hotkey, no request behind it.
+  if (line === 'FLOAT') {
+    void appendFile(DIAG_FILE, `${new Date().toISOString()} {"stage":"float-triggered"}\n`, 'utf8').catch(() => {})
+    void captureFromHotkey()
+    return
+  }
+  // The ball ends the whole resident service from its own menu.
+  if (line === 'FLOATQUIT') {
+    void appendFile(DIAG_FILE, `${new Date().toISOString()} {"stage":"float-quit"}\n`, 'utf8').catch(() => {})
+    return
+  }
+  if (line.startsWith('FLOATSTATE|')) {
+    state.floatState = line.slice('FLOATSTATE|'.length)
+    void appendFile(
+      DIAG_FILE,
+      `${new Date().toISOString()} {"stage":"float","state":${JSON.stringify(state.floatState)}}\n`,
+      'utf8',
+    ).catch(() => {})
     return
   }
   if (line.startsWith('HOTKEYSTATE|')) {
@@ -381,6 +408,27 @@ async function handleHotkey(request) {
   return Response.json({ ok: true, hotkey: hotkeySpec, applied: state !== null })
 }
 
+/** Show or hide the floating ball; the helper owns the window. */
+async function handleFloat(request) {
+  const body = await request.json().catch(() => null)
+  const on = body !== null && body.on === false ? false : true
+  floatSpec = on ? 'on' : 'off'
+  const state = helper
+  let applied = false
+  if (state !== null) {
+    try {
+      state.child.stdin.write(`FLOAT|${floatSpec}\n`)
+      applied = true
+    } catch { }
+  }
+  void appendFile(
+    DIAG_FILE,
+    `${new Date().toISOString()} {"stage":"float-request","on":${on},"applied":${applied}}\n`,
+    'utf8',
+  ).catch(() => {})
+  return Response.json({ ok: true, on, applied })
+}
+
 /** Append one browser-side diagnostic line; never fails the caller. */
 async function handleDiag(request) {
   try {
@@ -424,6 +472,13 @@ export function apply(ctx) {
     fetch: handleHotkey,
   })
 
+  const disposeFloat = connection.fetch.register({
+    path: FLOAT_ROUTE,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: handleFloat,
+  })
+
   const disposeInbox = connection.fetch.register({
     path: INBOX_ROUTE,
     methods: ['POST'],
@@ -446,6 +501,7 @@ export function apply(ctx) {
     dispose()
     disposeDiag()
     disposeHotkey()
+    disposeFloat()
     disposeInbox()
   })
 }
