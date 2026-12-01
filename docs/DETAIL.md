@@ -17,7 +17,7 @@ The chrome follows the common capture-tool layout: a thin dark dashed outline, e
 ## Notes
 
 - The shortcut is window-local: it fires only while DSH has focus, among four settings picked in **Settings → Screenshot** (`Ctrl+Shift+X` by default, `Ctrl+Shift+A`, `Alt+Shift+S`, off). Only one capture runs at a time, so a second press is ignored while the overlay is open.
-- Both preferences (entry placement, shortcut) live on a **Screenshot** page in Settings; the `+` menu keeps mirror rows for quick access, and either place writes the same two values.
+- Both preferences (entry placement, shortcut) live only on a **Screenshot** page in Settings; the `+` menu keeps just the capture action, no configuration rows.
 - Windows only: capture uses Windows PowerShell and .NET screen APIs.
 - Multi-monitor: drag across monitors to capture any visible region; the selection overlay spans the whole virtual desktop, and coordinates are per-monitor DPI aware, so scaled displays are captured at their native pixels.
 - Annotations live on one transparent, screen-sized layer, so the overlay never repaints paths mid-drag: a stroke is inked once on release and the per-frame paint blits the layer. The layer is blitted into the crop on save, which is why marks land exactly where they were painted.

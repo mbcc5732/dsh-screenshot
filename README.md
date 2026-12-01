@@ -50,7 +50,7 @@ The only setting is where the entry lives, and it is changed from the UI rather 
 | `dsh-screenshot:placement` (localStorage) | `both` / `menu` / `toolbar` | `both` |
 | `dsh-screenshot:shortcut` (localStorage) | `ctrl+shift+x` / `ctrl+shift+a` / `alt+shift+s` / `off` | `ctrl+shift+x` |
 
-Pick it in **Settings → Screenshot** (the `+` menu rows mirror the same two values); the choice survives a restart. There is no config file and nothing to install besides the plugin itself.
+Pick it in **Settings → Screenshot**; the choice survives a restart. There is no config file and nothing to install besides the plugin itself.
 
 ## Install
 

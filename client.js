@@ -522,52 +522,6 @@ window.__ModuleLoader__.load({
               },
             },
           }))
-
-          ctx.effect(() => commandUi.register({
-            name: 'screenshot-placement',
-            label: () => tr('placement'),
-            description: () => tr('placementDesc'),
-            icon: CameraIcon,
-            available: () => true,
-            ui: {
-              kind: 'popupSelect',
-              async options() {
-                const current = placement
-                return PLACEMENTS.map((id) => ({
-                  id,
-                  label: tr(id),
-                  detail: tr(`${id}Desc`),
-                  active: id === current,
-                }))
-              },
-              onSelect(option) {
-                setPlacement(option.id)
-              },
-            },
-          }))
-
-          ctx.effect(() => commandUi.register({
-            name: 'screenshot-shortcut',
-            label: () => tr('shortcutTitle'),
-            description: () => tr('shortcutDesc'),
-            icon: CameraIcon,
-            available: () => true,
-            ui: {
-              kind: 'popupSelect',
-              async options() {
-                const current = shortcut
-                const items = [{ id: 'off', label: tr('off'), active: current === 'off' }]
-                for (const id of SHORTCUTS) {
-                  const labelKey = id === 'ctrl+shift+x' ? 'cutX' : id === 'ctrl+shift+a' ? 'cutA' : 'cutS'
-                  items.push({ id, label: tr(labelKey), active: id === current })
-                }
-                return items
-              },
-              onSelect(option) {
-                setShortcut(option.id)
-              },
-            },
-          }))
         } catch (error) {
           diag({
             stage: 'register-failed',
