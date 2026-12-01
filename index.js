@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { appendFile, readFile, mkdir, unlink } from 'node:fs/promises'
+import { appendFile, readFile, mkdir, rename, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +12,18 @@ const CAPTURE_ROUTE = '/api/dsh-screenshot/capture'
 const DIAG_ROUTE = '/api/dsh-screenshot/diag'
 const DIAG_FILE = join(tmpdir(), 'dsh-screenshot-client.log')
 const OUT_DIR = join(tmpdir(), 'dsh-screenshot-tool')
+// Screenshots taken with the global hotkey have no HTTP request waiting for
+// them, so they wait here until the renderer polls for them.
+const INBOX_DIR = join(tmpdir(), 'dsh-screenshot-inbox')
+const HOTKEY_ROUTE = '/api/dsh-screenshot/hotkey'
+const INBOX_ROUTE = '/api/dsh-screenshot/inbox'
+const DEFAULT_HOTKEY = 'alt+shift+s'
+
+// One global hotkey binding for the whole process; the renderer pushes its
+// stored choice on load, so the helper always ends up matching the setting.
+let hotkeySpec = DEFAULT_HOTKEY
+// Files waiting for the renderer: { name, path }, oldest first.
+const inbox = []
 
 // The overlay is a Windows PowerShell WinForms window (per-monitor DPI aware
 // capture, window hit-testing, topmost form). Other platforms get an explicit
@@ -85,6 +97,9 @@ function startHelper() {
   const child = spawn('powershell.exe', [
     '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass',
     '-File', CAPTURE_SCRIPT, '-Serve', '-OutDir', OUT_DIR,
+    // The helper registers the hotkey itself (RegisterHotKey needs a Windows
+    // message loop, which the resident PowerShell already owns).
+    '-Hotkey', hotkeySpec,
     // The helper closes any open overlay if this process disappears.
     '-ParentPid', String(process.pid),
   ], {
@@ -147,6 +162,21 @@ function startHelper() {
 function handleHelperLine(state, line) {
   if (line === 'READY') {
     state.resolveReady()
+    return
+  }
+  // A global hotkey press: no HTTP request is behind it, so the helper hands the
+  // gesture to the inbox instead of replying on stdin.
+  if (line === 'HOTKEY') {
+    void captureFromHotkey()
+    return
+  }
+  if (line.startsWith('HOTKEYSTATE|')) {
+    state.hotkeyState = line.slice('HOTKEYSTATE|'.length)
+    void appendFile(
+      DIAG_FILE,
+      `${new Date().toISOString()} {"stage":"hotkey","state":${JSON.stringify(state.hotkeyState)},"spec":${JSON.stringify(hotkeySpec)}}\n`,
+      'utf8',
+    ).catch(() => {})
     return
   }
   // SHOWN carries the overlay's own timing; nothing to do with it.
@@ -280,6 +310,69 @@ async function handleCapture() {
   }
 }
 
+/**
+ * A hotkey press with no HTTP request behind it: run the same resident overlay,
+ * then park the PNG in the inbox so the next poll can attach it to whatever
+ * draft is open - the DSH window may not even have focus.
+ */
+async function captureFromHotkey() {
+  if (!SUPPORTED || captureInFlight) { return }
+  captureInFlight = true
+  try {
+    await mkdir(INBOX_DIR, { recursive: true })
+    let result
+    try {
+      result = await captureResident()
+    } catch (error) {
+      // Same rule as the button: only fall back if no gesture was delivered.
+      if (error?.code !== 'helper-unavailable') { throw error }
+      result = await runCapture()
+    }
+    if (result.cancelled) { return }
+    const target = join(INBOX_DIR, basename(result.file))
+    await rename(result.file, target)
+    inbox.push({ name: basename(target), path: target })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    await appendFile(
+      DIAG_FILE,
+      `${new Date().toISOString()} {"stage":"hotkey-capture","error":${JSON.stringify(message)}}\n`,
+      'utf8',
+    ).catch(() => {})
+  } finally {
+    captureInFlight = false
+  }
+}
+
+/** Hand every parked screenshot to the renderer once, then forget it. */
+async function handleInbox() {
+  const batch = inbox.splice(0, inbox.length)
+  const items = []
+  for (const item of batch) {
+    try {
+      const bytes = await readFile(item.path)
+      items.push({ name: item.name, data: bytes.toString('base64'), mediaType: 'image/png' })
+    } catch { /* a file already cleaned up simply drops out */ }
+    await unlink(item.path).catch(() => {})
+  }
+  return Response.json({ ok: true, items })
+}
+
+/** Rebind the global hotkey. The renderer owns the value; the helper owns the OS binding. */
+async function handleHotkey(request) {
+  const body = await request.json().catch(() => null)
+  const spec = body && typeof body.hotkey === 'string' ? body.hotkey.trim() : ''
+  if (!spec) {
+    return Response.json({ ok: false, error: 'hotkey is required' }, { status: 400 })
+  }
+  hotkeySpec = spec
+  const state = helper
+  if (state !== null) {
+    try { state.child.stdin.write(`HOTKEY|${spec}\n`) } catch { }
+  }
+  return Response.json({ ok: true, hotkey: hotkeySpec, applied: state !== null })
+}
+
 /** Append one browser-side diagnostic line; never fails the caller. */
 async function handleDiag(request) {
   try {
@@ -316,6 +409,20 @@ export function apply(ctx) {
     fetch: handleDiag,
   })
 
+  const disposeHotkey = connection.fetch.register({
+    path: HOTKEY_ROUTE,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: handleHotkey,
+  })
+
+  const disposeInbox = connection.fetch.register({
+    path: INBOX_ROUTE,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: handleInbox,
+  })
+
   // Preheat one helper at load so the first click does not pay the process start.
   // It costs one idle powershell process; every later click lands in ~200ms.
   if (SUPPORTED) {
@@ -330,5 +437,7 @@ export function apply(ctx) {
     stopHelper()
     dispose()
     disposeDiag()
+    disposeHotkey()
+    disposeInbox()
   })
 }

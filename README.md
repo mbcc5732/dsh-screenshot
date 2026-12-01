@@ -17,12 +17,13 @@ The capture entry has two possible homes: a camera button in the composer tool r
 - **One-click into the conversation** — the result is cropped, flattened with your marks and attached to the current draft; nothing is written to disk.
 - **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
 - **Window shortcut** — `Ctrl+Shift+X` starts a capture anywhere in the DSH window; the shortcut section in **Settings → Screenshot** switches it to `Ctrl+Shift+A`, `Alt+Shift+S` or off. One capture at a time, so a double press cannot stack overlays.
+- **Global hotkey** — `Alt+Shift+S` works with DSH in the background or covered by another app, and the shot lands in the draft that is open, so you never have to switch windows first. Same section in settings switches it to `Ctrl+Alt+Shift+X` or off.
 - **Zero configuration** — no keys, no extra service, no network calls; `Ctrl+Z` undoes, `Esc` cancels.
 - **Windows only** — PowerShell + WinForms overlay, other platforms get an explicit HTTP 501.
 
 ## Usage
 
-1. Pick **Screenshot** in the `+` menu (or the camera button, depending on where you put the entry) — or press `Ctrl+Shift+X` anywhere in the DSH window.
+1. Pick **Screenshot** in the `+` menu (or the camera button, depending on where you put the entry) — or use a key: `Ctrl+Shift+X` inside the DSH window, `Alt+Shift+S` as a global hotkey that works with any app in front.
 2. Drag a region; a single click on a window picks that window, with a dashed hover preview.
 3. The selection stays editable: drag inside it to move, drag the eight white round handles to resize.
 4. Annotate: the left half of the bar is [pen][box][arrow][number][text][mosaic][undo][color]. Pick one to enable it, pick it again to hand the body back to moving. The pen draws freehand; box, arrow and mosaic take a dragged rectangle; mosaic pixelates the pixels underneath; **number** stamps 1, 2, 3 … on each click, for step-by-step screenshots; **text** drops a label you type in place (`Enter` commits, `Esc` cancels, clicking elsewhere commits too); the colour chip cycles 红/黄/蓝/黑/白; `Ctrl+Z` or undo drops the last stroke. **Right-click the pen or mosaic button** to step 细/中/粗 — the hover card shows the setting you are on.
@@ -33,7 +34,7 @@ Once a stroke exists the selection is frozen: marks live in screen coordinates, 
 
 ### Where the entry lives
 
-**Settings → Screenshot** holds two sections - where the entry lives, and the shortcut; a pick applies immediately and is remembered in browser localStorage across restarts:
+**Settings → Screenshot** holds three sections - where the entry lives, the window shortcut and the global hotkey; a pick applies immediately and is remembered in browser localStorage across restarts:
 
 - **Both places** (default) — button plus menu row.
 - **`+` menu only** — the button retracts, leaving one menu row (it sits in the 添加 group, right under 文件).
@@ -43,12 +44,15 @@ Chrome: everything outside the selection is dimmed by half while the region keep
 
 ## Configuration
 
-The only setting is where the entry lives, and it is changed from the UI rather than a file:
+The only settings are where the entry lives and the two key combos, all changed from the UI rather than a file:
 
 | Key | Values | Default |
 | --- | --- | --- |
 | `dsh-screenshot:placement` (localStorage) | `both` / `menu` / `toolbar` | `both` |
 | `dsh-screenshot:shortcut` (localStorage) | `ctrl+shift+x` / `ctrl+shift+a` / `alt+shift+s` / `off` | `ctrl+shift+x` |
+| `dsh-screenshot:hotkey` (localStorage) | `alt+shift+s` / `ctrl+alt+shift+x` / `off` | `alt+shift+s` |
+
+The global hotkey is registered with Windows (`RegisterHotKey`) by the resident overlay helper, so it only exists while DSH runs: quit DSH and the binding goes with it, nothing is left behind.
 
 Pick it in **Settings → Screenshot**; the choice survives a restart. There is no config file and nothing to install besides the plugin itself.
 

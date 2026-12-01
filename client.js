@@ -81,6 +81,56 @@ window.__ModuleLoader__.load({
       return event.altKey && event.shiftKey && !event.ctrlKey && key === 's'
     }
 
+    // System-wide hotkey: the resident helper registers it with RegisterHotKey,
+    // so a press works while another app has focus. This half owns the value and
+    // pushes it to the host on load and on every change.
+    const HOTKEY_KEY = 'dsh-screenshot:hotkey'
+    const HOTKEYS = ['alt+shift+s', 'ctrl+alt+shift+x']
+    const HOTKEY_FALLBACK = 'alt+shift+s'
+    const hotkeyListeners = new Set()
+    const INBOX_ROUTE = '/api/dsh-screenshot/inbox'
+
+    function readHotkey() {
+      try {
+        const stored = window.localStorage.getItem(HOTKEY_KEY)
+        if (stored === 'off') return 'off'
+        return HOTKEYS.indexOf(stored) === -1 ? HOTKEY_FALLBACK : stored
+      } catch (error) {
+        return HOTKEY_FALLBACK
+      }
+    }
+
+    let hotkey = readHotkey()
+
+    function syncHotkey() {
+      try {
+        fetch('/api/dsh-screenshot/hotkey', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ hotkey }),
+        }).catch(() => {})
+      } catch (error) { /* the host keeps its own last value */ }
+    }
+
+    function setHotkey(next) {
+      if (next !== 'off' && HOTKEYS.indexOf(next) === -1) return
+      if (next === hotkey) return
+      hotkey = next
+      try {
+        window.localStorage.setItem(HOTKEY_KEY, next)
+      } catch (error) {
+        /* storage disabled: still applies for this session */
+      }
+      syncHotkey()
+      for (const listener of hotkeyListeners) listener(next)
+    }
+
+    function subscribeHotkey(listener) {
+      hotkeyListeners.add(listener)
+      listener(hotkey)
+      return () => { hotkeyListeners.delete(listener) }
+    }
+
     function setPlacement(next) {
       if (PLACEMENTS.indexOf(next) === -1 || next === placement) return
       placement = next
@@ -142,6 +192,62 @@ window.__ModuleLoader__.load({
       } finally {
         capturing = false
         if (typeof onBusy === 'function') onBusy(false)
+      }
+    }
+
+    // Screenshots taken with the global hotkey arrive through the inbox instead
+    // of a request; the open draft is wherever the composer was last mounted,
+    // even if the window is in the background.
+    const queuedFiles = []
+
+    function attachFiles(files) {
+      const context = activeContext
+      if (!context) return false
+      const drafts = context.conversation.createDrafts(context.sessionId, files, true)
+      if (!context.inputActions.addAttachments(drafts.map((draft) => draft.id))) {
+        context.conversation.releaseDraftAttachments(drafts)
+        return false
+      }
+      return true
+    }
+
+    function flushQueuedFiles() {
+      if (queuedFiles.length === 0 || !activeContext) return
+      const files = queuedFiles.splice(0, queuedFiles.length)
+      if (!attachFiles(files)) queuedFiles.unshift(...files)
+    }
+
+    let polling = false
+    let waitedForComposer = false
+
+    async function pollInbox() {
+      // Nothing to attach to yet; the file waits in the host inbox.
+      if (polling) return
+      if (!activeContext) {
+        if (!waitedForComposer) {
+          waitedForComposer = true
+          diag({ stage: 'inbox-wait', reason: 'no-composer' })
+        }
+        return
+      }
+      polling = true
+      try {
+        const response = await fetch(INBOX_ROUTE, { method: 'POST', body: '{}' })
+        if (!response.ok) {
+          const text = await response.text().catch(() => '')
+          diag({ stage: 'inbox-http', status: response.status, body: text.slice(0, 120) })
+          return
+        }
+        const result = await response.json().catch(() => null)
+        if (!result || !result.ok || !Array.isArray(result.items) || result.items.length === 0) return
+        const files = result.items.map((item) => base64ToFile(item.data, item.name || 'screenshot.png'))
+        const attached = attachFiles(files)
+        if (!attached) queuedFiles.push(...files)
+        diag({ stage: 'inbox', count: files.length, attached })
+      } catch (error) {
+        /* the poll simply retries */
+      } finally {
+        polling = false
       }
     }
 
@@ -247,6 +353,8 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         captureHandlers.set(sessionId, onClick)
         activeContext = { conversation, inputActions, sessionId }
+        // A hotkey shot taken while this composer was unmounted waits here.
+        flushQueuedFiles()
         return () => {
           if (captureHandlers.get(sessionId) === onClick) captureHandlers.delete(sessionId)
           if (activeContext && activeContext.sessionId === sessionId) activeContext = null
@@ -338,13 +446,15 @@ window.__ModuleLoader__.load({
       const [state, setState] = React.useState(() => ({
         placement: props.getPlacement(),
         shortcut: props.getShortcut(),
+        hotkey: props.getHotkey(),
       }))
       React.useEffect(() => {
         // The "+" menu rows write the same values, so the page has to follow
         // them rather than keep whichever value it mounted with.
         const offPlacement = props.subscribePlacement((value) => setState((prev) => Object.assign({}, prev, { placement: value })))
         const offShortcut = props.subscribeShortcut((value) => setState((prev) => Object.assign({}, prev, { shortcut: value })))
-        return () => { offPlacement(); offShortcut() }
+        const offHotkey = props.subscribeHotkey((value) => setState((prev) => Object.assign({}, prev, { hotkey: value })))
+        return () => { offPlacement(); offShortcut(); offHotkey() }
       }, [])
       const headings = (title, desc) => h('div', null,
         h('div', { style: { fontSize: 14, fontWeight: 600, lineHeight: 1.5 } }, title),
@@ -379,6 +489,19 @@ window.__ModuleLoader__.load({
             active: state.shortcut === option.id,
             onSelect: () => props.setShortcut(option.id),
           })))
+        ),
+        h('section', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+          headings(t('hotkeyTitle'), t('hotkeyDesc')),
+          group([
+            { id: 'alt+shift+s', label: t('hkS') },
+            { id: 'ctrl+alt+shift+x', label: t('hkX') },
+            { id: 'off', label: t('off') },
+          ].map((option) => h(SettingsChoice, {
+            key: option.id,
+            label: option.label,
+            active: state.hotkey === option.id,
+            onSelect: () => props.setHotkey(option.id),
+          })))
         )
       )
     }
@@ -409,6 +532,10 @@ window.__ModuleLoader__.load({
             cutX: 'Ctrl + Shift + X',
             cutA: 'Ctrl + Shift + A',
             cutS: 'Alt + Shift + S',
+            hotkeyTitle: 'Global hotkey',
+            hotkeyDesc: 'Press it with any app in front; the shot lands in the open draft',
+            hkS: 'Alt + Shift + S',
+            hkX: 'Ctrl + Alt + Shift + X',
           },
           zh: {
             button: '截屏',
@@ -429,6 +556,10 @@ window.__ModuleLoader__.load({
             cutX: 'Ctrl + Shift + X',
             cutA: 'Ctrl + Shift + A',
             cutS: 'Alt + Shift + S',
+            hotkeyTitle: '全局热键',
+            hotkeyDesc: '任何应用在前台都能按，截完直接进当前草稿',
+            hkS: 'Alt + Shift + S',
+            hkX: 'Ctrl + Alt + Shift + X',
           },
         }
         const tr = (key) => (zh ? dicts.zh : dicts.en)[key] || key
@@ -455,10 +586,13 @@ window.__ModuleLoader__.load({
           inject: () => ({
             getPlacement: () => placement,
             getShortcut: () => shortcut,
+            getHotkey: () => hotkey,
             subscribePlacement,
             subscribeShortcut,
+            subscribeHotkey,
             setPlacement,
             setShortcut,
+            setHotkey,
           }),
         }, (props) => h(ScreenshotSettings, Object.assign({}, props, { t: tr }))))
 
@@ -491,6 +625,14 @@ window.__ModuleLoader__.load({
           }
           window.addEventListener('keydown', onKeyDown, true)
           return () => window.removeEventListener('keydown', onKeyDown, true)
+        })
+
+        // Tell the host which combo it should hold down system-wide, then poll
+        // for shots that arrived while another app had focus.
+        ctx.effect(() => {
+          syncHotkey()
+          const timer = window.setInterval(() => { void pollInbox() }, 3000)
+          return () => window.clearInterval(timer)
         })
 
         try {

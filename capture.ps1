@@ -8,7 +8,9 @@
   # process (and its compiled types) warm is what makes the button feel instant.
   [switch]$Serve,
   # Host process to watch: if it dies, a full-screen overlay must not survive it.
-  [int]$ParentPid = 0
+  [int]$ParentPid = 0,
+  # System-wide hotkey spec ('alt+shift+s') or 'off' for window-only capture.
+  [string]$Hotkey = 'off'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +38,144 @@ public static class DshDpi {
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+
+# System-wide hotkey: a separate STA thread owns a hidden window so RegisterHotKey
+# works while the resident loop sits blocked on stdin. A press just prints HOTKEY;
+# the host turns that into one capture, so the gesture behaves exactly like the
+# button while another app has focus.
+try {
+  Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public static class DshHotkey {
+  private const int WM_HOTKEY = 0x0312;
+  private const int HOTKEY_ID = 0x4451;
+  [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, int fsModifiers, int vk);
+  [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+  private sealed class Pump : Form {
+    protected override void WndProc(ref Message m) {
+      if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID) {
+        try { Console.Out.WriteLine("HOTKEY"); Console.Out.Flush(); } catch { }
+        return;
+      }
+      base.WndProc(ref m);
+    }
+  }
+
+  private static Pump pump;
+  private static System.Threading.Thread thread;
+  private static int currentMods = -1;
+  private static int currentKey = -1;
+  // Last registration outcome, so PowerShell can report it instead of guessing.
+  public static string Last = "none";
+
+  public static void Start(int modifiers, int key) {
+    // The renderer re-pushes its stored combo on every load; rebinding the same
+    // keys would race with the old pump and lose the registration.
+    if (pump != null && currentMods == modifiers && currentKey == key) {
+      Last = "on";
+      return;
+    }
+    Stop();
+    Last = "pending";
+    var form = new Pump();
+    form.FormBorderStyle = FormBorderStyle.None;
+    form.ShowInTaskbar = false;
+    form.Opacity = 0;
+    form.Width = 1;
+    form.Height = 1;
+    form.StartPosition = FormStartPosition.Manual;
+    form.Location = new System.Drawing.Point(-4000, -4000);
+    var runner = new System.Threading.Thread(delegate() {
+      try {
+        form.Handle.ToString();
+        bool ok = RegisterHotKey(form.Handle, HOTKEY_ID, modifiers, key);
+        Last = ok ? "on" : "fail";
+        try { Console.Out.WriteLine(ok ? "HOTKEYSTATE|on" : "HOTKEYSTATE|fail"); Console.Out.Flush(); } catch { }
+        Application.Run(form);
+      } catch (Exception error) {
+        Last = "error:" + error.GetType().Name;
+      }
+    });
+    runner.IsBackground = true;
+    runner.SetApartmentState(System.Threading.ApartmentState.STA);
+    currentMods = modifiers;
+    currentKey = key;
+    thread = runner;
+    runner.Start();
+    pump = form;
+  }
+
+  public static void Stop() {
+    var form = pump;
+    pump = null;
+    var runner = thread;
+    thread = null;
+    currentMods = -1;
+    currentKey = -1;
+    Last = "off";
+    if (form == null) { return; }
+    try {
+      // Synchronous: the next Start must not race the old registration away.
+      form.Invoke(new Action(delegate() {
+        try { UnregisterHotKey(form.Handle, HOTKEY_ID); } catch { }
+        Application.ExitThread();
+      }));
+    } catch { }
+    try { if (runner != null) runner.Join(500); } catch { }
+  }
+}
+'@ -ErrorAction Stop
+} catch { }
+
+# Bind (or unbind) the global hotkey from a spec such as 'alt+shift+s'.
+# The outcome also lands in a temp file, so a binding that quietly fails (usually
+# another app already owning the combo) is visible without a console attached.
+$script:HotkeyStateFile = Join-Path ([IO.Path]::GetTempPath()) 'dsh-screenshot-hotkey.txt'
+function Write-HotkeyState([string]$Spec, [string]$State) {
+  try { [IO.File]::WriteAllText($script:HotkeyStateFile, "spec=$Spec state=$State`n") } catch { }
+}
+
+function Set-Hotkey {
+  param([string]$Spec = 'off')
+  try {
+    if ([string]::IsNullOrWhiteSpace($Spec) -or $Spec.Trim() -eq 'off') {
+      [DshHotkey]::Stop()
+      Write-HotkeyState $Spec 'off'
+      return
+    }
+    $mods = 0
+    $vk = 0
+    foreach ($part in $Spec.ToLowerInvariant().Split('+')) {
+      switch ($part.Trim()) {
+        'ctrl' { $mods = $mods -bor 2 }
+        'control' { $mods = $mods -bor 2 }
+        'alt' { $mods = $mods -bor 1 }
+        'shift' { $mods = $mods -bor 4 }
+        'win' { $mods = $mods -bor 8 }
+        default { if ($part.Trim().Length -eq 1) { $vk = [int][char]$part.Trim().ToUpperInvariant() } }
+      }
+    }
+    if ($vk -eq 0 -or $mods -eq 0) {
+      [DshHotkey]::Stop()
+      Write-HotkeyState $Spec 'invalid'
+      return
+    }
+    [void][DshHotkey]::Start($mods, $vk)
+    # Registration happens on the pump thread a moment later; wait for a verdict.
+    for ($i = 0; $i -lt 20; $i++) {
+      if ([DshHotkey]::Last -ne 'pending') { break }
+      Start-Sleep -Milliseconds 25
+    }
+    Write-HotkeyState $Spec ([DshHotkey]::Last)
+  } catch {
+    Write-HotkeyState $Spec ('exception:' + $_.Exception.GetType().Name)
+  }
+}
+
 
 # Window P/Invoke used to enumerate and filter top-level windows for hover
 # selection. Hit testing runs against the cached z-order list; the overlay form
@@ -1606,6 +1746,7 @@ $script:serveMode = [bool]$Serve
 $script:gestureWatch = $null
 
 if ($Serve) {
+  Set-Hotkey $Hotkey
   # Announce readiness only after the expensive part (process start, assembly
   # load, two Add-Type compiles) is behind us, so the host knows a click will be
   # served warm.
@@ -1621,6 +1762,15 @@ if ($Serve) {
     if ($line -eq 'QUIT') { break }
 
     $parts = $line.Split('|')
+    if ($parts[0] -eq 'HOTKEY') {
+      $spec = 'off'
+      if ($parts.Count -gt 1) { $spec = $parts[1] }
+      Set-Hotkey $spec
+      [Console]::Out.WriteLine('HOTKEYSTATE|ok|' + $spec)
+      [Console]::Out.Flush()
+      continue
+    }
+
     if ($parts[0] -ne 'CAPTURE') {
       Write-Result 'ERROR' ('unknown command: ' + $parts[0])
       continue
