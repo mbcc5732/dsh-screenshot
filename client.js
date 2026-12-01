@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
     const PLACEMENTS = ['menu', 'toolbar', 'both']
     const PLACEMENT_FALLBACK = 'both'
     const placementListeners = new Set()
+    const shortcutListeners = new Set()
     // sessionId -> capture callback, published by the mounted composer button so
     // the menu row can drive the exact same flow (attachments need the slot's
     // inputActions and the session-bound conversation).
@@ -58,6 +59,13 @@ window.__ModuleLoader__.load({
       } catch (error) {
         /* storage disabled: still applies for this session */
       }
+      for (const listener of shortcutListeners) listener(next)
+    }
+
+    function subscribeShortcut(listener) {
+      shortcutListeners.add(listener)
+      listener(shortcut)
+      return () => { shortcutListeners.delete(listener) }
     }
 
     function shortcutMatches(event) {
@@ -281,6 +289,100 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Settings → Screenshot. Both preferences used to live only in the "+" menu,
+    // which is a command palette, not a place to configure things; the same two
+    // values get a real page here and the menu rows stay as a shortcut.
+    const SETTINGS_BORDER = 'var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1))'
+    const SETTINGS_BORDER_ON = 'var(--dsw-alias-border-selected, rgba(0, 0, 0, 0.24))'
+    const SETTINGS_BG_ON = 'var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, 0.04))'
+    const SETTINGS_TEXT = 'var(--dsw-alias-label-primary, currentColor)'
+    const SETTINGS_TEXT_SUB = 'var(--dsw-alias-label-secondary, inherit)'
+    const SETTINGS_TICK = 'var(--dsw-alias-state-success-primary, #0a8f4c)'
+
+    function SettingsChoice(props) {
+      return h('button', {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': props.active,
+        onClick: props.onSelect,
+        style: {
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: 10,
+          width: '100%',
+          padding: '10px 12px',
+          textAlign: 'left',
+          font: 'inherit',
+          color: SETTINGS_TEXT,
+          background: props.active ? SETTINGS_BG_ON : 'transparent',
+          border: `1px solid ${props.active ? SETTINGS_BORDER_ON : SETTINGS_BORDER}`,
+          borderRadius: 8,
+          cursor: 'pointer',
+        },
+      },
+        h('span', {
+          'aria-hidden': true,
+          style: { flex: '0 0 auto', width: 14, marginTop: 1, color: props.active ? SETTINGS_TICK : 'transparent' },
+        }, '✓'),
+        h('span', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+          h('span', { style: { fontSize: 13, fontWeight: 500, lineHeight: 1.4 } }, props.label),
+          props.desc
+            ? h('span', { style: { fontSize: 12, lineHeight: 1.4, color: SETTINGS_TEXT_SUB } }, props.desc)
+            : null
+        )
+      )
+    }
+
+    function ScreenshotSettings(props) {
+      const t = props.t
+      const [state, setState] = React.useState(() => ({
+        placement: props.getPlacement(),
+        shortcut: props.getShortcut(),
+      }))
+      React.useEffect(() => {
+        // The "+" menu rows write the same values, so the page has to follow
+        // them rather than keep whichever value it mounted with.
+        const offPlacement = props.subscribePlacement((value) => setState((prev) => Object.assign({}, prev, { placement: value })))
+        const offShortcut = props.subscribeShortcut((value) => setState((prev) => Object.assign({}, prev, { shortcut: value })))
+        return () => { offPlacement(); offShortcut() }
+      }, [])
+      const headings = (title, desc) => h('div', null,
+        h('div', { style: { fontSize: 14, fontWeight: 600, lineHeight: 1.5 } }, title),
+        h('div', { style: { fontSize: 12, marginTop: 2, lineHeight: 1.5, color: SETTINGS_TEXT_SUB } }, desc)
+      )
+      const group = (rows) => h('div', { role: 'radiogroup', style: { display: 'grid', gap: 8 } }, rows)
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 28, padding: '4px 0 16px', color: SETTINGS_TEXT } },
+        h('section', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+          headings(t('placement'), t('placementDesc')),
+          group([
+            { id: 'both', label: t('both'), desc: t('bothDesc') },
+            { id: 'menu', label: t('menu'), desc: t('menuDesc') },
+            { id: 'toolbar', label: t('toolbar'), desc: t('toolbarDesc') },
+          ].map((option) => h(SettingsChoice, {
+            key: option.id,
+            label: option.label,
+            desc: option.desc,
+            active: state.placement === option.id,
+            onSelect: () => props.setPlacement(option.id),
+          })))
+        ),
+        h('section', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+          headings(t('shortcutTitle'), t('shortcutDesc')),
+          group([
+            { id: 'ctrl+shift+x', label: t('cutX') },
+            { id: 'ctrl+shift+a', label: t('cutA') },
+            { id: 'alt+shift+s', label: t('cutS') },
+            { id: 'off', label: t('off') },
+          ].map((option) => h(SettingsChoice, {
+            key: option.id,
+            label: option.label,
+            active: state.shortcut === option.id,
+            onSelect: () => props.setShortcut(option.id),
+          })))
+        )
+      )
+    }
+
     return {
       inject: ['slots', 'conversation', 'commandUi'],
       apply(ctx) {
@@ -290,6 +392,7 @@ window.__ModuleLoader__.load({
         const dicts = {
           en: {
             button: 'Screenshot',
+            settingsNav: 'Screenshot',
             row: 'Screenshot',
             rowDesc: 'Select a screen region and attach it as an image',
             placement: 'Screenshot entry',
@@ -309,6 +412,7 @@ window.__ModuleLoader__.load({
           },
           zh: {
             button: '截屏',
+            settingsNav: '截图',
             row: '截图',
             rowDesc: '框选屏幕区域，作为图片附件插入',
             placement: '截图入口',
@@ -340,6 +444,25 @@ window.__ModuleLoader__.load({
           conversation,
           t: tr,
         })))
+
+        // A real settings page: the settings shell is a list slot, so any feature
+        // can own one section and its nav entry.
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: 'screenshot',
+          order: 60,
+          label: () => tr('settingsNav'),
+          inject: () => ({
+            getPlacement: () => placement,
+            getShortcut: () => shortcut,
+            subscribePlacement,
+            subscribeShortcut,
+            setPlacement,
+            setShortcut,
+          }),
+        }, (props) => h(ScreenshotSettings, Object.assign({}, props, { t: tr }))))
+
+        diag({ stage: 'settings-section', registered: true })
 
         diag({
           stage: 'apply',

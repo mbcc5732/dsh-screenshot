@@ -2,7 +2,7 @@
 
 [![DSH Market](https://raw.githubusercontent.com/2BingLing/dsh-market/master/assets/readme/badge-listed-en.svg)](https://dsh.market/) [![Windows only](https://img.shields.io/badge/platform-Windows-0078d4)](#install)
 
-The capture entry has two possible homes: a camera button in the composer tool row, and a **Screenshot** row in the composer `+` menu. Either one drags a region (the chrome is the familiar capture-tool layout: dimmed desktop, dashed outline, size chip, action bar), confirms, and the PNG lands in the draft as an image attachment. Both places ship enabled; the **Screenshot entry** row in that same menu switches between menu only, button only, or both.
+The capture entry has two possible homes: a camera button in the composer tool row, and a **Screenshot** row in the composer `+` menu. Either one drags a region (the chrome is the familiar capture-tool layout: dimmed desktop, dashed outline, size chip, action bar), confirms, and the PNG lands in the draft as an image attachment. Both places ship enabled, and **Settings → Screenshot** switches between menu only, button only, or both.
 
 **Windows only.** The overlay is a Windows PowerShell + WinForms window; other platforms are refused explicitly (HTTP 501) instead of failing silently.
 
@@ -16,7 +16,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 - **Annotation you can undo** — pen, box, arrow, numbered step badges, text labels, mosaic, colour cycle and per-stroke undo, painted on a transparent layer above the frozen pixels; pen weight and mosaic coarseness each step through 细/中/粗 by right-clicking the button.
 - **One-click into the conversation** — the result is cropped, flattened with your marks and attached to the current draft; nothing is written to disk.
 - **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
-- **Window shortcut** — `Ctrl+Shift+X` starts a capture anywhere in the DSH window; the **Screenshot shortcut** row switches it to `Ctrl+Shift+A`, `Alt+Shift+S` or off. One capture at a time, so a double press cannot stack overlays.
+- **Window shortcut** — `Ctrl+Shift+X` starts a capture anywhere in the DSH window; the shortcut section in **Settings → Screenshot** switches it to `Ctrl+Shift+A`, `Alt+Shift+S` or off. One capture at a time, so a double press cannot stack overlays.
 - **Zero configuration** — no keys, no extra service, no network calls; `Ctrl+Z` undoes, `Esc` cancels.
 - **Windows only** — PowerShell + WinForms overlay, other platforms get an explicit HTTP 501.
 
@@ -33,7 +33,7 @@ Once a stroke exists the selection is frozen: marks live in screen coordinates, 
 
 ### Where the entry lives
 
-The `+` menu carries a **Screenshot entry** row with three options; a pick applies immediately and is remembered in browser localStorage across restarts:
+**Settings → Screenshot** holds two sections - where the entry lives, and the shortcut; a pick applies immediately and is remembered in browser localStorage across restarts:
 
 - **Both places** (default) — button plus menu row.
 - **`+` menu only** — the button retracts, leaving one menu row (it sits in the 添加 group, right under 文件).
@@ -50,7 +50,7 @@ The only setting is where the entry lives, and it is changed from the UI rather 
 | `dsh-screenshot:placement` (localStorage) | `both` / `menu` / `toolbar` | `both` |
 | `dsh-screenshot:shortcut` (localStorage) | `ctrl+shift+x` / `ctrl+shift+a` / `alt+shift+s` / `off` | `ctrl+shift+x` |
 
-Pick it in the **Screenshot entry** row of the `+` menu; the value survives a restart. There is no config file and nothing to install besides the plugin itself.
+Pick it in **Settings → Screenshot** (the `+` menu rows mirror the same two values); the choice survives a restart. There is no config file and nothing to install besides the plugin itself.
 
 ## Install
 
