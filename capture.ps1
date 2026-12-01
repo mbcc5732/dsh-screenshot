@@ -287,6 +287,38 @@ function Activate-HostWindow {
   } catch { }
 }
 
+# The window you capture from must not be part of the picture, so it steps aside
+# for the grab and comes back when the overlay is done - the way capture tools
+# behave. Hidden/minimised hosts are left alone: they are already out of frame.
+function Hide-HostWindow {
+  try {
+    $handle = Find-HostWindow
+    if ($handle -eq [IntPtr]::Zero) { return }
+    $script:hostWindow = $handle
+    if (-not [DshWin]::IsWindowVisible($handle)) { return }
+    if ([DshWin]::IsIconic($handle)) { return }
+    [void][DshWin]::ShowWindow($handle, 0)
+    $script:hostHidden = $true
+    # Give the desktop a beat to repaint where the window used to be.
+    Start-Sleep -Milliseconds 220
+  } catch { }
+}
+
+function Restore-HostWindow {
+  if (-not $script:hostHidden) { return }
+  $script:hostHidden = $false
+  try {
+    $handle = $script:hostWindow
+    if ($handle -eq [IntPtr]::Zero) { $handle = Find-HostWindow }
+    if ($handle -ne [IntPtr]::Zero -and -not [DshWin]::IsWindowVisible($handle)) {
+      [void][DshWin]::ShowWindow($handle, 5)
+    }
+  } catch { }
+}
+
+$script:hostWindow = [IntPtr]::Zero
+$script:hostHidden = $false
+
 # This file is saved as UTF-8 with BOM on purpose: Windows PowerShell 5.1 decodes
 # BOM-less scripts as ANSI (GBK on zh-CN) and would mangle every literal below.
 
@@ -1319,6 +1351,9 @@ function Invoke-OneCapture {
   $script:measureG = $null
   $script:bmp = $null
 
+  # Out of the frame first, then grab.
+  Hide-HostWindow
+
   $script:vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
   $script:bmp = New-Object System.Drawing.Bitmap($script:vs.Width, $script:vs.Height)
   $g = [System.Drawing.Graphics]::FromImage($script:bmp)
@@ -1333,6 +1368,7 @@ function Invoke-OneCapture {
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $sel = New-Object System.Drawing.Rectangle(($b.X - $script:vs.X), ($b.Y - $script:vs.Y), $b.Width, $b.Height)
     $file = Save-Crop $sel $OutDir
+    Restore-HostWindow
     return @{ Status = 'OK'; Path = $file }
   }
 
@@ -1792,6 +1828,7 @@ function Invoke-OneCapture {
     $timer.Dispose()
     $form.Dispose()
     $script:form = $null
+    Restore-HostWindow
   }
 
   try {
@@ -1810,6 +1847,7 @@ function Invoke-OneCapture {
     if ($sel.Width -lt 4 -or $sel.Height -lt 4) { return @{ Status = 'CANCELLED' } }
 
     $file = Save-Crop $sel $OutDir
+    Restore-HostWindow
     return @{ Status = 'OK'; Path = $file }
   } finally {
     if ($null -ne $script:measureG) { try { $script:measureG.Dispose() } catch { } }

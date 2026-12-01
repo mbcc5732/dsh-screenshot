@@ -12,7 +12,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 
 ## Features
 
-- **Region capture** — drag any rectangle on the desktop, or single-click a window to take the whole window; the region stays movable and resizable before you commit.
+- **Region capture** — drag any rectangle on the desktop, or single-click a window to take the whole window; the region stays movable and resizable before you commit. The DSH window hides itself the moment a capture starts, so it never ends up inside the shot.
 - **Annotation you can undo** — pen, box, arrow, numbered step badges, text labels, mosaic, colour cycle and per-stroke undo, painted on a transparent layer above the frozen pixels; pen weight and mosaic coarseness each step through 细/中/粗 by right-clicking the button.
 - **One-click into the conversation** — the result is cropped, flattened with your marks and attached to the current draft; nothing is written to disk.
 - **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
