@@ -1,8 +1,8 @@
 {
-  "name": "@local/dsh-screenshot",
-  "version": "1.2.4",
+  "name": "@inkbite/shotink",
+  "version": "1.2.5",
   "type": "module",
-  "description": "输入框截屏入口：工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」），框选后可涂画标注（画笔/方框/箭头/序号/文字/马赛克/撤销/换色，笔宽与马赛克强度右键切换），确认后作为图片附件插入 Draft。 Windows only.",
+  "description": "输入框截屏入口：工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」），框选后可涂画标注（画笔/方框/箭头/序号/文字/马赛克/撤销/换色，笔宽与马赛克强度右键切换；支持 Ctrl+Shift+X 快捷键触发，可在菜单里换键或关闭），确认后作为图片附件插入 Draft。 Windows only.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -13,7 +13,7 @@
     "capture",
     "windows"
   ],
-  "author": "34394",
+  "author": "mbcc5732",
   "license": "MIT",
   "os": [
     "win32"
@@ -31,10 +31,9 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "docs",
     "README.md",
     "README.zh.md",
-    "market"
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {
@@ -48,5 +47,17 @@
         "@deepseek-ai/dsh-client-ui-commands"
       ]
     }
+  },
+  "repository": {
+    "url": "git+https://github.com/mbcc5732/dsh-screenshot.git",
+    "type": "git"
+  },
+  "homepage": "https://mbcc5732.github.io/dsh-screenshot/",
+  "bugs": {
+    "url": "https://github.com/mbcc5732/dsh-screenshot/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   }
 }

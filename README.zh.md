@@ -4,9 +4,9 @@
 
 截屏入口有两个位置：输入框工具栏的相机按钮，以及输入框「+」菜单里的「截图」一行。点任意一处都能拖出选区（界面就是常见截图工具那套：选区外压暗、虚线选框、尺寸标签、底部工具条），确认后 PNG 作为图片附件插入当前草稿。默认两处都放，可以用菜单里的「截图入口」切换成只放菜单或只放按钮。
 
-![选区界面](docs/preview.png)
+![选区界面](https://raw.githubusercontent.com/mbcc5732/dsh-screenshot/main/docs/preview.png)
 
-![涂画演示：框选 → 画圈 → 箭头 → 序号 → 文字 → 马赛克 → 插入对话](docs/flow.gif)
+![涂画演示：框选 → 画圈 → 箭头 → 序号 → 文字 → 马赛克 → 插入对话](https://raw.githubusercontent.com/mbcc5732/dsh-screenshot/main/docs/flow.gif)
 
 **仅 Windows**：遮罩层是 Windows PowerShell + WinForms 窗口，其他平台会被显式拒绝（HTTP 501），不会悄悄失败。
 
@@ -16,6 +16,7 @@
 - **可撤销的涂画**：画笔、方框、箭头、序号、文字、马赛克、换色、逐笔撤销，画在生成图之上的透明层里；画笔粗细和马赛克强度各自右键切换 细/中/粗。
 - **一键插入对话**：裁剪 + 合成标注后直接作为图片附件进当前草稿，不落盘。
 - **两个入口可切换**：工具栏相机按钮 + 「+」菜单「截图」行（`dsh-screenshot:placement` 记忆选择）。
+- **窗口内快捷键**：在 DSH 窗口里按 `Ctrl+Shift+X` 就能直接开始截图，可在「截屏快捷键」里换成 `Ctrl+Shift+A` / `Alt+Shift+S` 或关闭；同一时刻只允许一次截图，连按不会叠出两个遮罩。
 - **零配置**：不要密钥、不联网、不起额外服务；`Ctrl+Z` 撤销，`Esc` 取消。
 - **仅 Windows**：PowerShell + WinForms 遮罩，其他平台显式返回 501。
 
@@ -46,6 +47,7 @@
 
 | 键 | 取值 | 默认 |
 | --- | --- | --- |
+| `dsh-screenshot:shortcut` (localStorage) | `ctrl+shift+x` / `ctrl+shift+a` / `alt+shift+s` / `off` | `ctrl+shift+x` |
 | `dsh-screenshot:placement`（localStorage） | `both` / `menu` / `toolbar` | `both` |
 
 在「+」菜单的「截图入口」里选，重启 DSH 后仍然记得。除插件本身外无需安装任何东西。

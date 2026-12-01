@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-screenshot',
+  id: '@inkbite/shotink',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -30,6 +30,49 @@ window.__ModuleLoader__.load({
 
     let placement = readPlacement()
 
+    // In-window shortcut: pressing it starts the same flow as the button or the
+    // menu row. Window-scoped on purpose - the overlay is a local process, so a
+    // system-wide hotkey would fire with no DSH window to drop the shot into.
+    const SHORTCUT_KEY = 'dsh-screenshot:shortcut'
+    const SHORTCUTS = ['ctrl+shift+x', 'ctrl+shift+a', 'alt+shift+s']
+    const SHORTCUT_FALLBACK = 'ctrl+shift+x'
+
+    function readShortcut() {
+      try {
+        const stored = window.localStorage.getItem(SHORTCUT_KEY)
+        if (stored === 'off') return 'off'
+        return SHORTCUTS.indexOf(stored) === -1 ? SHORTCUT_FALLBACK : stored
+      } catch (error) {
+        return SHORTCUT_FALLBACK
+      }
+    }
+
+    let shortcut = readShortcut()
+
+    function setShortcut(next) {
+      if (next !== 'off' && SHORTCUTS.indexOf(next) === -1) return
+      if (next === shortcut) return
+      shortcut = next
+      try {
+        window.localStorage.setItem(SHORTCUT_KEY, next)
+      } catch (error) {
+        /* storage disabled: still applies for this session */
+      }
+    }
+
+    function shortcutMatches(event) {
+      if (shortcut === 'off') return false
+      const key = String(event.key || '').toLowerCase()
+      if (!key) return false
+      if (shortcut === 'ctrl+shift+x') {
+        return event.ctrlKey && event.shiftKey && !event.altKey && key === 'x'
+      }
+      if (shortcut === 'ctrl+shift+a') {
+        return event.ctrlKey && event.shiftKey && !event.altKey && key === 'a'
+      }
+      return event.altKey && event.shiftKey && !event.ctrlKey && key === 's'
+    }
+
     function setPlacement(next) {
       if (PLACEMENTS.indexOf(next) === -1 || next === placement) return
       placement = next
@@ -52,6 +95,46 @@ window.__ModuleLoader__.load({
       const bytes = new Uint8Array(binary.length)
       for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
       return new File([bytes], name, { type: 'image/png' })
+    }
+
+    // One capture at a time, shared by the button, the "+" menu row and the
+    // shortcut: a double press must not open two overlays.
+    let capturing = false
+    // Latest mounted composer, so the shortcut knows which draft to attach to.
+    let activeContext = null
+
+    async function startCapture(context, onBusy) {
+      if (capturing || !context) return
+      capturing = true
+      if (typeof onBusy === 'function') onBusy(true)
+      try {
+        const response = await fetch(CAPTURE_ROUTE, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{}',
+          signal: typeof AbortSignal.timeout === 'function'
+            ? AbortSignal.timeout(CAPTURE_TIMEOUT_MS)
+            : undefined,
+        })
+        const result = await response.json().catch(() => null)
+        if (!response.ok || !result || !result.ok) {
+          throw new Error(result && result.error ? result.error : `HTTP ${response.status}`)
+        }
+        // Cancelling is a normal end: the overlay closed on Esc, nothing to report.
+        if (result.cancelled) return
+        const file = base64ToFile(result.data, result.name || 'screenshot.png')
+        const drafts = context.conversation.createDrafts(context.sessionId, [file], true)
+        if (!context.inputActions.addAttachments(drafts.map((draft) => draft.id))) {
+          context.conversation.releaseDraftAttachments(drafts)
+          throw new Error('could not attach screenshot')
+        }
+      } catch (error) {
+        // No toast on screen; failures stay diagnosable in the console.
+        console.error('[dsh-screenshot]', error && error.message ? error.message : String(error))
+      } finally {
+        capturing = false
+        if (typeof onBusy === 'function') onBusy(false)
+      }
     }
 
     // The host appends these to %TEMP%\dsh-screenshot-client.log: a menu entry
@@ -147,48 +230,20 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => subscribePlacement(setMode), [])
 
-      const onClick = React.useCallback(async () => {
-        if (busy) return
-        setBusy(true)
-        try {
-          const response = await fetch(CAPTURE_ROUTE, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: '{}',
-            signal: typeof AbortSignal.timeout === 'function'
-              ? AbortSignal.timeout(CAPTURE_TIMEOUT_MS)
-              : undefined,
-          })
-          const result = await response.json().catch(() => null)
-          if (!response.ok || !result || !result.ok) {
-            throw new Error(result && result.error ? result.error : `HTTP ${response.status}`)
-          }
-          // Cancelling is a normal end: the overlay closed on Esc, so nothing is
-          // reported. Silence is the whole point of this button.
-          if (result.cancelled) return
-          const file = base64ToFile(result.data, result.name || 'screenshot.png')
-          const drafts = conversation.createDrafts(sessionId, [file], true)
-          if (!inputActions.addAttachments(drafts.map((draft) => draft.id))) {
-            conversation.releaseDraftAttachments(drafts)
-            throw new Error('could not attach screenshot')
-          }
-        } catch (error) {
-          // No toast on screen; failures stay diagnosable in the console.
-          const message = error && error.message ? error.message : String(error)
-          console.error('[dsh-screenshot]', message)
-        } finally {
-          setBusy(false)
-        }
-      }, [busy, conversation, inputActions, sessionId])
+      const onClick = React.useCallback(() => {
+        startCapture({ conversation, inputActions, sessionId }, setBusy)
+      }, [conversation, inputActions, sessionId])
 
       // Published while mounted - also while hidden in "menu" mode - so the
-      // menu row never depends on the button being visible.
+      // menu row and the shortcut never depend on this button being visible.
       React.useEffect(() => {
         captureHandlers.set(sessionId, onClick)
+        activeContext = { conversation, inputActions, sessionId }
         return () => {
           if (captureHandlers.get(sessionId) === onClick) captureHandlers.delete(sessionId)
+          if (activeContext && activeContext.sessionId === sessionId) activeContext = null
         }
-      }, [onClick, sessionId])
+      }, [onClick, conversation, inputActions, sessionId])
 
       return h('span', {
         style: {
@@ -245,6 +300,12 @@ window.__ModuleLoader__.load({
             toolbarDesc: 'The camera button left of the composer',
             both: 'Both places',
             bothDesc: 'Button plus the + menu row',
+            shortcutTitle: 'Screenshot shortcut',
+            shortcutDesc: 'Press a key combo in this window to start a capture',
+            off: 'Off',
+            cutX: 'Ctrl + Shift + X',
+            cutA: 'Ctrl + Shift + A',
+            cutS: 'Alt + Shift + S',
           },
           zh: {
             button: '截屏',
@@ -258,6 +319,12 @@ window.__ModuleLoader__.load({
             toolbarDesc: '输入框左侧的相机按钮',
             both: '两处都放',
             bothDesc: '按钮 + “+”菜单里各一个',
+            shortcutTitle: '截屏快捷键',
+            shortcutDesc: '在本窗口内按组合键直接开始截图',
+            off: '关闭',
+            cutX: 'Ctrl + Shift + X',
+            cutA: 'Ctrl + Shift + A',
+            cutS: 'Alt + Shift + S',
           },
         }
         const tr = (key) => (zh ? dicts.zh : dicts.en)[key] || key
@@ -287,6 +354,21 @@ window.__ModuleLoader__.load({
         }
 
         pinScreenshotRow(commandUi)
+
+        // Registered outside the menu so it works with the menu closed; capture
+        // phase runs first so a host binding the same combo wins through
+        // defaultPrevented.
+        ctx.effect(() => {
+          const onKeyDown = (event) => {
+            if (event.defaultPrevented || event.repeat) return
+            if (!activeContext) return
+            if (!shortcutMatches(event)) return
+            event.preventDefault()
+            startCapture(activeContext)
+          }
+          window.addEventListener('keydown', onKeyDown, true)
+          return () => window.removeEventListener('keydown', onKeyDown, true)
+        })
 
         try {
           ctx.effect(() => commandUi.register({
@@ -337,6 +419,29 @@ window.__ModuleLoader__.load({
               },
               onSelect(option) {
                 setPlacement(option.id)
+              },
+            },
+          }))
+
+          ctx.effect(() => commandUi.register({
+            name: 'screenshot-shortcut',
+            label: () => tr('shortcutTitle'),
+            description: () => tr('shortcutDesc'),
+            icon: CameraIcon,
+            available: () => true,
+            ui: {
+              kind: 'popupSelect',
+              async options() {
+                const current = shortcut
+                const items = [{ id: 'off', label: tr('off'), active: current === 'off' }]
+                for (const id of SHORTCUTS) {
+                  const labelKey = id === 'ctrl+shift+x' ? 'cutX' : id === 'ctrl+shift+a' ? 'cutA' : 'cutS'
+                  items.push({ id, label: tr(labelKey), active: id === current })
+                }
+                return items
+              },
+              onSelect(option) {
+                setShortcut(option.id)
               },
             },
           }))

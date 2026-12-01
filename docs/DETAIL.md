@@ -7,7 +7,7 @@ The chrome follows the common capture-tool layout: a thin dark dashed outline, e
 ## Usage
 
 1. Open a conversation.
-2. Click the **Screenshot** entry in the composer tool row or in the `+` menu.
+2. Click the **Screenshot** entry in the composer tool row or in the `+` menu — or press `Ctrl+Shift+X` while the DSH window has focus.
 3. Drag over the area you want to capture. A single click on a window picks that window instead; hovering previews it with the dashed outline.
 4. Adjust: drag inside the selection to move it, drag a corner or edge handle to resize it.
 5. Annotate: pick a tool from the bar's left half; the pen draws freehand, box/arrow/mosaic take a dragged rectangle, mosaic pixelates the pixels underneath, number stamps 1, 2, 3 … on each click, text opens an inline box where you type (Enter commits, Esc cancels, clicking elsewhere commits too), the colour chip cycles 红/黄/蓝/黑/白, and `Ctrl+Z` or the undo item drops the last stroke. Right-clicking the pen or mosaic button steps 细/中/粗 and the hover card shows the current setting. Picking the active tool again returns the body to moving.
@@ -16,6 +16,7 @@ The chrome follows the common capture-tool layout: a thin dark dashed outline, e
 
 ## Notes
 
+- The shortcut is window-local: it fires only while DSH has focus, among four settings picked from the **Screenshot shortcut** row (`Ctrl+Shift+X` by default, `Ctrl+Shift+A`, `Alt+Shift+S`, off). Only one capture runs at a time, so a second press is ignored while the overlay is open.
 - Windows only: capture uses Windows PowerShell and .NET screen APIs.
 - Multi-monitor: drag across monitors to capture any visible region; the selection overlay spans the whole virtual desktop, and coordinates are per-monitor DPI aware, so scaled displays are captured at their native pixels.
 - Annotations live on one transparent, screen-sized layer, so the overlay never repaints paths mid-drag: a stroke is inked once on release and the per-frame paint blits the layer. The layer is blitted into the crop on save, which is why marks land exactly where they were painted.

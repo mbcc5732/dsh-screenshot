@@ -6,9 +6,9 @@ The capture entry has two possible homes: a camera button in the composer tool r
 
 **Windows only.** The overlay is a Windows PowerShell + WinForms window; other platforms are refused explicitly (HTTP 501) instead of failing silently.
 
-![selection UI](docs/preview.png)
+![selection UI](https://raw.githubusercontent.com/mbcc5732/dsh-screenshot/main/docs/preview.png)
 
-![annotation flow: capture, circle, arrow, numbered badges, a text label, mosaic, insert into chat](docs/flow.gif)
+![annotation flow: capture, circle, arrow, numbered badges, a text label, mosaic, insert into chat](https://raw.githubusercontent.com/mbcc5732/dsh-screenshot/main/docs/flow.gif)
 
 ## Features
 
@@ -16,6 +16,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 - **Annotation you can undo** — pen, box, arrow, numbered step badges, text labels, mosaic, colour cycle and per-stroke undo, painted on a transparent layer above the frozen pixels; pen weight and mosaic coarseness each step through 细/中/粗 by right-clicking the button.
 - **One-click into the conversation** — the result is cropped, flattened with your marks and attached to the current draft; nothing is written to disk.
 - **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
+- **Window shortcut** — `Ctrl+Shift+X` starts a capture anywhere in the DSH window; the **Screenshot shortcut** row switches it to `Ctrl+Shift+A`, `Alt+Shift+S` or off. One capture at a time, so a double press cannot stack overlays.
 - **Zero configuration** — no keys, no extra service, no network calls; `Ctrl+Z` undoes, `Esc` cancels.
 - **Windows only** — PowerShell + WinForms overlay, other platforms get an explicit HTTP 501.
 
@@ -47,6 +48,7 @@ The only setting is where the entry lives, and it is changed from the UI rather 
 | Key | Values | Default |
 | --- | --- | --- |
 | `dsh-screenshot:placement` (localStorage) | `both` / `menu` / `toolbar` | `both` |
+| `dsh-screenshot:shortcut` (localStorage) | `ctrl+shift+x` / `ctrl+shift+a` / `alt+shift+s` / `off` | `ctrl+shift+x` |
 
 Pick it in the **Screenshot entry** row of the `+` menu; the value survives a restart. There is no config file and nothing to install besides the plugin itself.
 
