@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@inkbite/shotink',
+  id: '@local/dsh-screenshot',
   factory(require) {
     const React = require('react')
     const h = React.createElement

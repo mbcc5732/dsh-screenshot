@@ -22,7 +22,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 
 ## Usage
 
-1. Pick **Screenshot** in the `+` menu (or the camera button, depending on where you put the entry).
+1. Pick **Screenshot** in the `+` menu (or the camera button, depending on where you put the entry) — or press `Ctrl+Shift+X` anywhere in the DSH window.
 2. Drag a region; a single click on a window picks that window, with a dashed hover preview.
 3. The selection stays editable: drag inside it to move, drag the eight white round handles to resize.
 4. Annotate: the left half of the bar is [pen][box][arrow][number][text][mosaic][undo][color]. Pick one to enable it, pick it again to hand the body back to moving. The pen draws freehand; box, arrow and mosaic take a dragged rectangle; mosaic pixelates the pixels underneath; **number** stamps 1, 2, 3 … on each click, for step-by-step screenshots; **text** drops a label you type in place (`Enter` commits, `Esc` cancels, clicking elsewhere commits too); the colour chip cycles 红/黄/蓝/黑/白; `Ctrl+Z` or undo drops the last stroke. **Right-click the pen or mosaic button** to step 细/中/粗 — the hover card shows the setting you are on.
@@ -39,7 +39,7 @@ The `+` menu carries a **Screenshot entry** row with three options; a pick appli
 - **`+` menu only** — the button retracts, leaving one menu row (it sits in the 添加 group, right under 文件).
 - **Toolbar button only** — just the camera button left of the composer.
 
-Chrome: everything outside the selection is dimmed by half while the region keeps its brightness; a dark dashed outline, eight white round handles, a white rounded size chip outside the top-left corner, and a white rounded action bar under the selection: six annotation tools at its left, then the identical Copy / Cancel / Insert into chat items. No toasts.
+Chrome: everything outside the selection is dimmed by half while the region keeps its brightness; a dark dashed outline, eight white round handles, a white rounded size chip outside the top-left corner, and a white rounded action bar under the selection: eight annotation tools at its left, then the identical Copy / Cancel / Insert into chat items. No toasts.
 
 ## Configuration
 
