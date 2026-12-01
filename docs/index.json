@@ -69,12 +69,12 @@
       },
       "versions": [
         {
-          "version": "1.2.9",
-          "publishTimestamp": 1796110471,
+          "version": "1.3.0",
+          "publishTimestamp": 1796111220,
           "source": {
             "type": "git",
             "url": "https://github.com/mbcc5732/dsh-screenshot",
-            "commit": "b373ed98bf21cff7b89ace8aa808c4fbe45d2d7d"
+            "commit": "5a75c4f4d6f45bab3303a3e8cfc7731ed8bd5b39"
           }
         }
       ]
