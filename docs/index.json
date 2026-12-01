@@ -35,7 +35,7 @@
   },
   "plugins": [
     {
-      "name": "@inkbite/shotink",
+      "name": "@local/dsh-screenshot",
       "title": {
         "en": "Screenshot to chat",
         "zh": "对话截屏"
@@ -70,11 +70,11 @@
       "versions": [
         {
           "version": "1.2.5",
-          "publishTimestamp": 1796028369,
+          "publishTimestamp": 1796105627,
           "source": {
             "type": "git",
             "url": "https://github.com/mbcc5732/dsh-screenshot",
-            "commit": "a355ece59e3e7b59105ca2f2cb541a9d6f890dc9"
+            "commit": "9f3269995170af1f8c6f62aa6939dd3e26b4831d"
           }
         }
       ]
