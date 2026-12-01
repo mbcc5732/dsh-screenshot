@@ -41,8 +41,8 @@
         "zh": "对话截屏"
       },
       "description": {
-        "en": "Screenshot entry for the composer, in the tool row and the “+” menu (both switchable; the menu row sits in the Add group, right under File). Drag a region, annotate it (pen, box, arrow, numbered steps, text labels, mosaic, undo, colour; pen weight and mosaic coarseness step by right-click), and the PNG lands in the draft as an attachment. Windows only.",
-        "zh": "输入框截屏入口，工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」）。拖出选区后可涂画标注：画笔、方框、箭头、序号、文字、马赛克、撤销、换色（笔宽与马赛克强度右键切换），确认后 PNG 作为附件插入当前草稿。仅 Windows。"
+        "en": "Screenshot entry for the composer, in the tool row and the “+” menu (both switchable; the menu row sits in the Add group, right under File). Drag a region, annotate it (pen, box, arrow, numbered steps, text labels, mosaic, undo, colour; pen weight and mosaic coarseness step by right-click), and the PNG lands in the draft as an attachment. Keys: Ctrl+Shift+X inside the window, Alt+Shift+S as a system-wide hotkey that works with any app in front. Windows only.",
+        "zh": "输入框截屏入口，工具栏按钮与「+」菜单两种位置可切换（菜单行排在「添加」分组、紧跟「文件」）。拖出选区后可涂画标注：画笔、方框、箭头、序号、文字、马赛克、撤销、换色（笔宽与马赛克强度右键切换），确认后 PNG 作为附件插入当前草稿。快捷键：窗口内 Ctrl+Shift+X，系统级全局热键 Alt+Shift+S（任何应用在前台都能按），截完自动进当前草稿。仅 Windows。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiIgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2Ij4KICA8cGF0aCBkPSJNOS4xNSAxMi43NUgxMy41UTE4IDcuNjUgMjIuNSAxMi43NUgyNi44NUEzLjc1IDMuNzUgMCAwIDEgMzAuNiAxNi41VjI2Ljg1QTMuNzUgMy43NSAwIDAgMSAyNi44NSAzMC42SDkuMTVBMy43NSAzLjc1IDAgMCAxIDUuNCAyNi44NVYxNi41QTMuNzUgMy43NSAwIDAgMSA5LjE1IDEyLjc1WiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I3ZGQ4IiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgogIDxjaXJjbGUgY3g9IjE4IiBjeT0iMjEuNiIgcj0iNS4yNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I3ZGQ4IiBzdHJva2Utd2lkdGg9IjMiLz4KPC9zdmc+DQo=",
       "author": "mbcc5732",
@@ -69,12 +69,12 @@
       },
       "versions": [
         {
-          "version": "1.2.7",
-          "publishTimestamp": 1796106578,
+          "version": "1.2.8",
+          "publishTimestamp": 1796108714,
           "source": {
             "type": "git",
             "url": "https://github.com/mbcc5732/dsh-screenshot",
-            "commit": "a9a3c9b82475e519e3d6e1c6f0dfc61fc7fac92c"
+            "commit": "03747d5b23f09e50e5d1e3d9d011a5bf7f21af9f"
           }
         }
       ]
