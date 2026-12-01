@@ -157,9 +157,23 @@ window.__ModuleLoader__.load({
       } catch (error) { /* the host keeps its own last value */ }
     }
 
+    // The host is the truth: the ball can be hidden from its own context menu,
+    // which the settings page never sees otherwise. Adopt, do not push back.
+    function adoptFloatState(value) {
+      if (value !== 'on' && value !== 'off') return
+      if (value === floatVisible) return
+      floatVisible = value
+      try {
+        window.localStorage.setItem(FLOAT_KEY, value)
+      } catch (error) { }
+      for (const listener of floatListeners) listener(value)
+      diag({ stage: 'float-adopt', value })
+    }
+
     function setFloat(next) {
       if (next !== 'on' && next !== 'off') return
-      if (next === floatVisible) return
+      // No early return: if the ball drifted out of sync with this value (hidden
+      // from its menu), picking the same option has to push it back anyway.
       floatVisible = next
       try {
         window.localStorage.setItem(FLOAT_KEY, next)
@@ -265,6 +279,19 @@ window.__ModuleLoader__.load({
     let polling = false
     let waitedForComposer = false
 
+    const STATE_ROUTE = '/api/dsh-screenshot/state'
+
+    async function pollFloatState() {
+      try {
+        const response = await fetch(STATE_ROUTE, { method: 'POST', body: '{}' })
+        if (!response.ok) return
+        const result = await response.json().catch(() => null)
+        if (result && result.ok) adoptFloatState(result.float)
+      } catch (error) {
+        /* the poll simply retries */
+      }
+    }
+
     async function pollInbox() {
       // Nothing to attach to yet; the file waits in the host inbox.
       if (polling) return
@@ -284,7 +311,9 @@ window.__ModuleLoader__.load({
           return
         }
         const result = await response.json().catch(() => null)
-        if (!result || !result.ok || !Array.isArray(result.items) || result.items.length === 0) return
+        if (!result || !result.ok) return
+        adoptFloatState(result.float)
+        if (!Array.isArray(result.items) || result.items.length === 0) return
         const files = result.items.map((item) => base64ToFile(item.data, item.name || 'screenshot.png'))
         const attached = attachFiles(files)
         if (!attached) queuedFiles.push(...files)
@@ -700,7 +729,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => {
           syncHotkey()
           syncFloat()
-          const timer = window.setInterval(() => { void pollInbox() }, 3000)
+          const timer = window.setInterval(() => { void pollInbox(); void pollFloatState() }, 3000)
           return () => window.clearInterval(timer)
         })
 

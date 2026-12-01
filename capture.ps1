@@ -170,6 +170,7 @@ public static class DshFloat {
     private Point grabCursor;
     private Point grabOrigin;
     private bool hover;
+    private ContextMenuStrip popup;
 
     public Ball() {
       FormBorderStyle = FormBorderStyle.None;
@@ -182,11 +183,13 @@ public static class DshFloat {
       Size = new Size(48, 48);
       Opacity = 0.95;
       Cursor = Cursors.Hand;
-      var menu = new ContextMenuStrip();
-      menu.Items.Add("截图", null, delegate { Fire(); });
-      menu.Items.Add("隐藏悬浮球", null, delegate { HideByUser(); });
-      menu.Items.Add("退出截图服务", null, delegate { Quit(); });
-      ContextMenuStrip = menu;
+      // Held as a field rather than assigned to Form.ContextMenuStrip: this window
+      // never activates, so the shell's WM_CONTEXTMENU path does not fire reliably
+      // and the menu is raised by hand from the right button instead.
+      popup = new ContextMenuStrip();
+      popup.Items.Add("截图", null, delegate { Fire(); });
+      popup.Items.Add("隐藏悬浮球", null, delegate { HideByUser(); });
+      popup.Items.Add("退出截图服务", null, delegate { Quit(); });
     }
 
     protected override CreateParams CreateParams {
@@ -272,6 +275,9 @@ public static class DshFloat {
         dragging = false;
         ReleaseCapture();
         if (moved) { DshFloat.SavePos(Location); } else { Fire(); }
+      }
+      if (e.Button == MouseButtons.Right) {
+        try { popup.Show(Cursor.Position); } catch { }
       }
       base.OnMouseUp(e);
     }

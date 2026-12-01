@@ -18,6 +18,7 @@ const INBOX_DIR = join(tmpdir(), 'dsh-screenshot-inbox')
 const HOTKEY_ROUTE = '/api/dsh-screenshot/hotkey'
 const INBOX_ROUTE = '/api/dsh-screenshot/inbox'
 const FLOAT_ROUTE = '/api/dsh-screenshot/float'
+const STATE_ROUTE = '/api/dsh-screenshot/state'
 const DEFAULT_HOTKEY = 'alt+shift+s'
 // The floating ball is on unless the renderer says otherwise.
 const DEFAULT_FLOAT = 'on'
@@ -390,7 +391,17 @@ async function handleInbox() {
     } catch { /* a file already cleaned up simply drops out */ }
     await unlink(item.path).catch(() => {})
   }
-  return Response.json({ ok: true, items })
+  // The renderer polls this every few seconds anyway, so the ball's real state
+  // rides along: hiding it from its own menu has to reach the settings page.
+  return Response.json({ ok: true, items, float: currentFloat() })
+}
+
+/** What the ball is actually doing right now, falling back to the last request. */
+function currentFloat() {
+  if (helper !== null && typeof helper.floatState === 'string') {
+    return helper.floatState.indexOf('off') === 0 ? 'off' : 'on'
+  }
+  return floatSpec
 }
 
 /** Rebind the global hotkey. The renderer owns the value; the helper owns the OS binding. */
@@ -406,6 +417,11 @@ async function handleHotkey(request) {
     try { state.child.stdin.write(`HOTKEY|${spec}\n`) } catch { }
   }
   return Response.json({ ok: true, hotkey: hotkeySpec, applied: state !== null })
+}
+
+/** Small, side-effect-free read of what the ball is doing. */
+async function handleState() {
+  return Response.json({ ok: true, float: currentFloat() })
 }
 
 /** Show or hide the floating ball; the helper owns the window. */
@@ -479,6 +495,13 @@ export function apply(ctx) {
     fetch: handleFloat,
   })
 
+  const disposeState = connection.fetch.register({
+    path: STATE_ROUTE,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: handleState,
+  })
+
   const disposeInbox = connection.fetch.register({
     path: INBOX_ROUTE,
     methods: ['POST'],
@@ -502,6 +525,7 @@ export function apply(ctx) {
     disposeDiag()
     disposeHotkey()
     disposeFloat()
+    disposeState()
     disposeInbox()
   })
 }
