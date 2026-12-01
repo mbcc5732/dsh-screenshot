@@ -316,8 +316,16 @@ async function handleCapture() {
  * draft is open - the DSH window may not even have focus.
  */
 async function captureFromHotkey() {
-  if (!SUPPORTED || captureInFlight) { return }
+  if (!SUPPORTED || captureInFlight) {
+    void appendFile(
+      DIAG_FILE,
+      `${new Date().toISOString()} {"stage":"hotkey-skip","supported":${SUPPORTED},"busy":${captureInFlight}}\n`,
+      'utf8',
+    ).catch(() => {})
+    return
+  }
   captureInFlight = true
+  void appendFile(DIAG_FILE, `${new Date().toISOString()} {"stage":"hotkey-triggered"}\n`, 'utf8').catch(() => {})
   try {
     await mkdir(INBOX_DIR, { recursive: true })
     let result

@@ -27,7 +27,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 2. Drag a region; a single click on a window picks that window, with a dashed hover preview.
 3. The selection stays editable: drag inside it to move, drag the eight white round handles to resize.
 4. Annotate: the left half of the bar is [pen][box][arrow][number][text][mosaic][undo][color]. Pick one to enable it, pick it again to hand the body back to moving. The pen draws freehand; box, arrow and mosaic take a dragged rectangle; mosaic pixelates the pixels underneath; **number** stamps 1, 2, 3 … on each click, for step-by-step screenshots; **text** drops a label you type in place (`Enter` commits, `Esc` cancels, clicking elsewhere commits too); the colour chip cycles 红/黄/蓝/黑/白; `Ctrl+Z` or undo drops the last stroke. **Right-click the pen or mosaic button** to step 细/中/粗 — the hover card shows the setting you are on.
-5. Confirm with `Enter`, a double-click inside the selection, or the **Insert into chat** pill. **Copy** only fills the clipboard (label flashes 已复制) without closing. **Cancel** / `Esc` discards.
+5. Confirm with `Enter`, a double-click inside the selection, or the **Insert into chat** pill — DSH comes to the foreground as it closes, so a capture taken with the global hotkey lands in view. **Copy** only fills the clipboard (label flashes 已复制) without closing. **Cancel** / `Esc` discards.
 6. The image appears in the composer; type your question and send.
 
 Once a stroke exists the selection is frozen: marks live in screen coordinates, so moving or resizing the crop underneath them would decouple the marks from what gets saved. Undo them away to adjust the region again.

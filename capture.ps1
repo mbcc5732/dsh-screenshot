@@ -198,9 +198,94 @@ public static class DshWin {
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(DshPoint p);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
+  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+
+  // Raise a window even though the foreground lock would normally refuse it -
+  // this runs while the overlay still owns the foreground, so borrowing the
+  // foreground thread's input queue for the call is enough.
+  public static bool Activate(IntPtr hwnd) {
+    if (hwnd == IntPtr.Zero) return false;
+    IntPtr foreground = GetForegroundWindow();
+    if (foreground == hwnd) return true;
+    uint foregroundThread = GetWindowThreadProcessId(foreground, IntPtr.Zero);
+    uint self = GetCurrentThreadId();
+    bool attached = false;
+    try {
+      if (foregroundThread != 0 && foregroundThread != self) {
+        attached = AttachThreadInput(self, foregroundThread, true);
+      }
+      if (IsIconic(hwnd)) {
+        ShowWindow(hwnd, 9);
+      } else if (!IsWindowVisible(hwnd)) {
+        // Hidden to the tray: a foreground call alone would do nothing.
+        ShowWindow(hwnd, 5);
+        ShowWindow(hwnd, 8);
+      }
+      BringWindowToTop(hwnd);
+      return SetForegroundWindow(hwnd);
+    } finally {
+      if (attached) { AttachThreadInput(self, foregroundThread, false); }
+    }
+  }
 }
 '@ -ErrorAction Stop
 } catch { }
+
+# Confirming a capture should leave the user looking at DSH, not at whatever app
+# happened to be in front when the hotkey fired. The host window is located via
+# the parent pid the plugin started us with, falling back to any visible DSH
+# window when the parent turns out to be a windowless helper process.
+function Find-HostWindow {
+  if ($ParentPid -gt 0) {
+    try {
+      $handle = [System.Diagnostics.Process]::GetProcessById($ParentPid).MainWindowHandle
+      if ($handle -ne [IntPtr]::Zero) { return $handle }
+    } catch { }
+  }
+  # Last resort: the host window carries the product name in its title, and
+  # enumerating top-level windows is not subject to the per-process access rules
+  # that make MainWindowHandle unreliable from a helper.
+  try {
+    $script:probeHwnd = [IntPtr]::Zero
+    $probe = {
+      param($hwnd, $unused)
+      $length = [DshWin]::GetWindowTextLength($hwnd)
+      if ($length -lt 6) { return $true }
+      $builder = New-Object System.Text.StringBuilder ($length + 2)
+      [void][DshWin]::GetWindowText($hwnd, $builder, $builder.Capacity)
+      if ($builder.ToString() -like '*DeepSeek Harness*') {
+        $script:probeHwnd = $hwnd
+        return $false
+      }
+      return $true
+    }
+    [void][DshWin]::EnumWindows([DshEnumProc]$probe, [IntPtr]::Zero)
+    if ($script:probeHwnd -ne [IntPtr]::Zero) { return $script:probeHwnd }
+  } catch { }
+  return [IntPtr]::Zero
+}
+
+function Activate-HostWindow {
+  $report = 'none'
+  try {
+    $handle = Find-HostWindow
+    $ok = [DshWin]::Activate($handle)
+    $report = "hwnd=$handle ok=$ok parent=$ParentPid procs=$(@(Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue).Count)"
+  } catch {
+    $report = 'exception:' + $_.Exception.Message
+  }
+  # Kept on disk because the overlay is closing and nobody is watching stdout.
+  try {
+    [IO.File]::WriteAllText((Join-Path ([IO.Path]::GetTempPath()) 'dsh-screenshot-activate.txt'), $report + "`n")
+  } catch { }
+}
 
 # This file is saved as UTF-8 with BOM on purpose: Windows PowerShell 5.1 decodes
 # BOM-less scripts as ANSI (GBK on zh-CN) and would mangle every literal below.
@@ -1376,7 +1461,7 @@ function Invoke-OneCapture {
     # selection instead of starting a new one, and the confirm bar acts on press.
     if ($script:phase -eq 'adjust') {
       $button = Get-ButtonAt $e.X $e.Y
-      if ($button -eq 'insert') { $script:committed = $true; $s.Close(); return }
+      if ($button -eq 'insert') { $script:committed = $true; Activate-HostWindow; $s.Close(); return }
       if ($button -eq 'cancel') { $script:committed = $false; $s.Close(); return }
       if ($button -eq 'copy') {
         # Copy without closing: the region stays editable, and confirming still
@@ -1643,6 +1728,7 @@ function Invoke-OneCapture {
     # With a drawing tool the second click is part of a stroke, not a confirm.
     if ($script:phase -eq 'adjust' -and $script:tool -eq 'move' -and $script:sel.Contains($e.X, $e.Y)) {
       $script:committed = $true
+      Activate-HostWindow
       $s.Close()
     }
   })
@@ -1663,6 +1749,7 @@ function Invoke-OneCapture {
     }
     if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Enter -and $script:phase -eq 'adjust') {
       $script:committed = $true
+      Activate-HostWindow
       $s.Close()
     }
   })
@@ -1709,6 +1796,11 @@ function Invoke-OneCapture {
 
   try {
     if (-not $script:committed) { return @{ Status = 'CANCELLED' } }
+
+    # Closing the overlay hands the foreground back to whatever owned it before,
+    # which undoes the raise done on the way out; ask again now that it is gone.
+    Start-Sleep -Milliseconds 150
+    Activate-HostWindow
 
     $sel = $script:sel
     if ($sel.X -lt 0) { $sel.Width += $sel.X; $sel.X = 0 }

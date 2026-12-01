@@ -11,7 +11,7 @@ The chrome follows the common capture-tool layout: a thin dark dashed outline, e
 3. Drag over the area you want to capture. A single click on a window picks that window instead; hovering previews it with the dashed outline.
 4. Adjust: drag inside the selection to move it, drag a corner or edge handle to resize it.
 5. Annotate: pick a tool from the bar's left half; the pen draws freehand, box/arrow/mosaic take a dragged rectangle, mosaic pixelates the pixels underneath, number stamps 1, 2, 3 … on each click, text opens an inline box where you type (Enter commits, Esc cancels, clicking elsewhere commits too), the colour chip cycles 红/黄/蓝/黑/白, and `Ctrl+Z` or the undo item drops the last stroke. Right-clicking the pen or mosaic button steps 细/中/粗 and the hover card shows the current setting. Picking the active tool again returns the body to moving.
-6. Confirm with `Enter`, a double-click inside the selection, or the **Insert into chat** pill. **Copy** puts the image on the clipboard without closing the selection (the label briefly reads "已复制"). **Cancel** and `Esc` discard it.
+6. Confirm with `Enter`, a double-click inside the selection, or the **Insert into chat** pill; the host window is raised while the overlay closes, so a capture started from another app ends up in front of you. **Copy** puts the image on the clipboard without closing the selection (the label briefly reads "已复制"). **Cancel** and `Esc` discard it.
 7. The screenshot appears as an attachment in the composer. Type your question and send.
 
 ## Notes
