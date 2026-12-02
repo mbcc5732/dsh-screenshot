@@ -187,9 +187,7 @@ public static class DshFloat {
       // never activates, so the shell's WM_CONTEXTMENU path does not fire reliably
       // and the menu is raised by hand from the right button instead.
       popup = new ContextMenuStrip();
-      popup.Items.Add("截图", null, delegate { Fire(); });
       popup.Items.Add("隐藏悬浮球", null, delegate { HideByUser(); });
-      popup.Items.Add("退出截图服务", null, delegate { Quit(); });
     }
 
     protected override CreateParams CreateParams {
@@ -369,14 +367,6 @@ public static class DshFloat {
     if (form == null) { return; }
     try { form.Invoke(new Action(delegate() { Application.ExitThread(); })); } catch { }
     try { if (runner != null) { runner.Join(500); } } catch { }
-  }
-
-  // The resident loop sits blocked on stdin, so a menu action that has to end
-  // the service can only do it from here. The host restarts it on the next shot.
-  private static void Quit() {
-    try { Console.Out.WriteLine("FLOATQUIT"); Console.Out.Flush(); } catch { }
-    System.Threading.Thread.Sleep(150);
-    Environment.Exit(0);
   }
 
   private static Point LoadPos(Size size) {

@@ -184,11 +184,6 @@ function handleHelperLine(state, line) {
     void captureFromHotkey()
     return
   }
-  // The ball ends the whole resident service from its own menu.
-  if (line === 'FLOATQUIT') {
-    void appendFile(DIAG_FILE, `${new Date().toISOString()} {"stage":"float-quit"}\n`, 'utf8').catch(() => {})
-    return
-  }
   if (line.startsWith('FLOATSTATE|')) {
     state.floatState = line.slice('FLOATSTATE|'.length)
     void appendFile(

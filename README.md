@@ -18,7 +18,7 @@ The capture entry has two possible homes: a camera button in the composer tool r
 - **Two entry points, switchable** — a camera button in the tool row and a **Screenshot** row in the `+` menu (`dsh-screenshot:placement` decides which).
 - **Window shortcut** — `Ctrl+Shift+X` starts a capture anywhere in the DSH window; the shortcut section in **Settings → Screenshot** switches it to `Ctrl+Shift+A`, `Alt+Shift+S` or off. One capture at a time, so a double press cannot stack overlays.
 - **Global hotkey** — `Alt+Shift+S` works with DSH in the background or covered by another app, and the shot lands in the draft that is open, so you never have to switch windows first. Same section in settings switches it to `Ctrl+Alt+Shift+X` or off.
-- **Floating ball** — a 48px disc stays on the desktop and starts a capture on one click, through the same path as the hotkey. Drag it anywhere and the spot is remembered; right-click for **hide** or **quit the service**. It steps out of the frame for the grab, so it never appears in the shot. Toggle it under **Settings → Screenshot → Floating ball**.
+- **Floating ball** — a 48px disc stays on the desktop and starts a capture on one click, through the same path as the hotkey. Drag it anywhere and the spot is remembered; right-click to **hide** it. It steps out of the frame for the grab, so it never appears in the shot. Toggle it under **Settings → Screenshot → Floating ball**.
 - **Zero configuration** — no keys, no extra service, no network calls; `Ctrl+Z` undoes, `Esc` cancels.
 - **Windows only** — PowerShell + WinForms overlay, other platforms get an explicit HTTP 501.
 
