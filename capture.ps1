@@ -2173,9 +2173,29 @@ function Write-Result {
 $script:serveMode = [bool]$Serve
 $script:gestureWatch = $null
 
+# The first grab of a desktop this size allocates ~28MB and JITs the GDI
+# entry points on the way; doing that once at spawn keeps the first click as
+# quick as the tenth instead of paying ~1.2s on the first shot of the session.
+function Initialize-CapturePath {
+  try {
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $probe = New-Object System.Drawing.Bitmap(8, 8)
+    $probeG = [System.Drawing.Graphics]::FromImage($probe)
+    $probeG.CopyFromScreen($screen.X, $screen.Y, 0, 0, (New-Object System.Drawing.Size(8, 8)))
+    $probeG.Dispose()
+    $probe.Dispose()
+    $full = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height)
+    $fullG = [System.Drawing.Graphics]::FromImage($full)
+    $fullG.Clear([System.Drawing.Color]::Black)
+    $fullG.Dispose()
+    $full.Dispose()
+  } catch { }
+}
+
 if ($Serve) {
   Set-Hotkey $Hotkey
   Set-Float $Float
+  Initialize-CapturePath
   # Announce readiness only after the expensive part (process start, assembly
   # load, two Add-Type compiles) is behind us, so the host knows a click will be
   # served warm.

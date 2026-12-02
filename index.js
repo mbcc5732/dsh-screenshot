@@ -30,6 +30,31 @@ let floatSpec = DEFAULT_FLOAT
 // Files waiting for the renderer: { name, path }, oldest first.
 const inbox = []
 
+// A renderer that is waiting for the next shot parks one request here instead
+// of asking again every few seconds; the attach then starts within a frame of
+// the capture landing rather than on the next tick.
+const inboxWaiters = new Set()
+
+function wakeInbox() {
+  const waiting = [...inboxWaiters]
+  inboxWaiters.clear()
+  for (const done of waiting) done()
+}
+
+function waitForInbox(ms) {
+  if (inbox.length > 0 || !(ms > 0)) return Promise.resolve()
+  return new Promise((resolve) => {
+    let timer
+    const done = () => {
+      inboxWaiters.delete(done)
+      clearTimeout(timer)
+      resolve()
+    }
+    timer = setTimeout(done, Math.min(ms, 30000))
+    inboxWaiters.add(done)
+  })
+}
+
 // The overlay is a Windows PowerShell WinForms window (per-monitor DPI aware
 // capture, window hit-testing, topmost form). Other platforms get an explicit
 // refusal instead of a spawn failure.
@@ -202,7 +227,11 @@ function handleHelperLine(state, line) {
     ).catch(() => {})
     return
   }
-  // SHOWN carries the overlay's own timing; nothing to do with it.
+  // SHOWN carries the overlay's own timing; log it so a slow start is visible.
+  if (line.startsWith('SHOWN|')) {
+    void appendFile(DIAG_FILE, `${new Date().toISOString()} {"stage":"overlay-shown","ms":${JSON.stringify(line.slice('SHOWN|'.length))}}\n`, 'utf8').catch(() => {})
+    return
+  }
   if (!line.startsWith('RESULT|')) { return }
 
   const [, status, detail = ''] = line.split('|')
@@ -363,6 +392,8 @@ async function captureFromHotkey() {
     const target = join(INBOX_DIR, basename(result.file))
     await rename(result.file, target)
     inbox.push({ name: basename(target), path: target })
+    void appendFile(DIAG_FILE, `${new Date().toISOString()} {"stage":"inbox-parked"}\n`, 'utf8').catch(() => {})
+    wakeInbox()
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     await appendFile(
@@ -376,7 +407,15 @@ async function captureFromHotkey() {
 }
 
 /** Hand every parked screenshot to the renderer once, then forget it. */
-async function handleInbox() {
+async function handleInbox(request) {
+  // The renderer asks with waitMs so the answer arrives the moment a capture
+  // lands; the plain poll (no body) still returns immediately.
+  const body = request === undefined || request === null
+    ? null
+    : await request.json().catch(() => null)
+  const asked = body && Number(body.waitMs)
+  const waitMs = Number.isFinite(asked) ? Math.max(0, Math.min(30000, asked)) : 0
+  if (inbox.length === 0 && waitMs > 0) { await waitForInbox(waitMs) }
   const batch = inbox.splice(0, inbox.length)
   const items = []
   for (const item of batch) {

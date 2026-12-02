@@ -304,7 +304,13 @@ window.__ModuleLoader__.load({
       }
       polling = true
       try {
-        const response = await fetch(INBOX_ROUTE, { method: 'POST', body: '{}' })
+        // Long poll: the host answers as soon as a capture is parked, so the
+        // image shows up right after the confirm key instead of on the next tick.
+        const response = await fetch(INBOX_ROUTE, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ waitMs: 25000 }),
+        })
         if (!response.ok) {
           const text = await response.text().catch(() => '')
           diag({ stage: 'inbox-http', status: response.status, body: text.slice(0, 120) })
@@ -729,8 +735,18 @@ window.__ModuleLoader__.load({
         ctx.effect(() => {
           syncHotkey()
           syncFloat()
-          const timer = window.setInterval(() => { void pollInbox(); void pollFloatState() }, 3000)
-          return () => window.clearInterval(timer)
+          let stopped = false
+          // One request stays parked at the host, so a shot that lands is attached
+          // immediately; the loop only re-arms after an answer or a timeout.
+          const loop = async () => {
+            while (!stopped) {
+              await pollInbox()
+              await new Promise((resolve) => window.setTimeout(resolve, activeContext ? 30 : 400))
+            }
+          }
+          void loop()
+          const timer = window.setInterval(() => { void pollFloatState() }, 3000)
+          return () => { stopped = true; window.clearInterval(timer) }
         })
 
         try {
